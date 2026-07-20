@@ -1,0 +1,1183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Xypera Inventory · AI-Powered Warehouse Intelligence</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.4/socket.io.min.js"></script>
+<style>
+:root{
+  --bg:#F7F8FB; --card:#FFFFFF; --line:#E9ECF2; --line2:#DDE2EB;
+  --ink:#111827; --mut:#6B7280; --dim:#9CA3AF;
+  --purple:#7C3AED; --purple2:#A855F7; --purpleSoft:#F3EEFF;
+  --green:#16A34A; --greenBg:#DCFCE7; --red:#DC2626; --redBg:#FEE2E2;
+  --amber:#D97706; --amberBg:#FEF3C7; --blue:#2563EB; --blueBg:#DBEAFE;
+  --r:16px; --sh:0 1px 3px rgba(17,24,39,.05),0 6px 18px rgba(17,24,39,.04);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;font-size:14px}
+button{font-family:inherit;cursor:pointer}
+
+/* ============ layout ============ */
+.app{display:grid;grid-template-columns:264px 1fr;min-height:100vh}
+@media(max-width:900px){.app{grid-template-columns:1fr}.sidebar{position:fixed;left:-280px;top:0;bottom:0;z-index:40;transition:left .25s}.sidebar.open{left:0;box-shadow:0 0 60px rgba(0,0,0,.25)}.burger{display:grid!important}}
+
+/* ============ sidebar ============ */
+.sidebar{background:#fff;border-right:1px solid var(--line);padding:26px 18px;display:flex;flex-direction:column;gap:4px;width:264px}
+.logo{padding:0 10px 22px}
+.logo h1{font-size:21px;font-weight:800;background:linear-gradient(90deg,var(--purple),var(--purple2));-webkit-background-clip:text;background-clip:text;color:transparent;letter-spacing:-.3px}
+.logo p{font-size:12px;color:var(--mut);margin-top:3px;font-weight:500}
+.nav-item{display:flex;align-items:center;gap:13px;padding:12px 14px;border-radius:12px;border:none;background:transparent;
+  color:#374151;font-size:14.5px;font-weight:500;width:100%;text-align:left;transition:background .15s}
+.nav-item svg{flex:0 0 20px;color:#6B7280}
+.nav-item:hover{background:#F3F4F6}
+.nav-item.active{background:linear-gradient(90deg,#F3EEFF,#FAF7FF);color:var(--purple);font-weight:600;box-shadow:inset 0 0 0 1px #EDE5FF}
+.nav-item.active svg{color:var(--purple)}
+.side-foot{margin-top:auto;padding:14px;border-radius:14px;background:linear-gradient(135deg,var(--purple),var(--purple2));color:#fff}
+.side-foot b{font-size:13px;display:block;margin-bottom:3px}
+.side-foot span{font-size:11.5px;opacity:.85}
+
+/* ============ topbar ============ */
+.main{display:flex;flex-direction:column;min-width:0}
+.topbar{display:flex;align-items:center;gap:16px;background:#fff;border-bottom:1px solid var(--line);padding:14px clamp(16px,3vw,32px);position:sticky;top:0;z-index:30}
+.burger{display:none;place-items:center;width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:#fff}
+.searchbox{flex:1;display:flex;align-items:center;gap:10px;background:#F3F4F6;border:1px solid transparent;border-radius:12px;padding:11px 16px;max-width:760px}
+.searchbox:focus-within{background:#fff;border-color:var(--purple2)}
+.searchbox input{border:none;outline:none;background:transparent;flex:1;font-size:14px;font-family:inherit;color:var(--ink)}
+.searchbox svg{color:var(--dim)}
+.bell{position:relative;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;border:none;background:transparent}
+.bell:hover{background:#F3F4F6}
+.bell::after{content:'';position:absolute;top:9px;right:10px;width:8px;height:8px;border-radius:50%;background:var(--red);border:2px solid #fff}
+.user{display:flex;align-items:center;gap:11px;padding-left:14px;border-left:1px solid var(--line)}
+.avatar{width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,var(--purple),var(--purple2));display:grid;place-items:center;color:#fff}
+.user b{font-size:14px;display:block}
+.user span{font-size:12px;color:var(--mut)}
+
+/* ============ content ============ */
+.content{padding:26px clamp(16px,3vw,32px) 60px;display:none}
+.content.show{display:block;animation:fade .25s ease}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1}}
+.page-h{margin-bottom:22px}
+.page-h h2{font-size:clamp(24px,3vw,32px);font-weight:800;letter-spacing:-.5px}
+.page-h p{color:var(--mut);margin-top:5px;font-size:15px}
+
+/* ============ KPI cards ============ */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px;margin-bottom:22px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px;box-shadow:var(--sh);transition:transform .15s,box-shadow .15s}
+.kpi:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(17,24,39,.08)}
+.kpi-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px}
+.tile{width:46px;height:46px;border-radius:13px;display:grid;place-items:center;color:#fff}
+.t-blue{background:linear-gradient(135deg,#3B82F6,#2563EB)}
+.t-pink{background:linear-gradient(135deg,#D946EF,#8B5CF6)}
+.t-orange{background:linear-gradient(135deg,#FB923C,#F97316)}
+.t-green{background:linear-gradient(135deg,#34D399,#10B981)}
+.t-sky{background:linear-gradient(135deg,#38BDF8,#3B82F6)}
+.t-violet{background:linear-gradient(135deg,#A78BFA,#8B5CF6)}
+.delta{font-size:12.5px;font-weight:700;padding:5px 10px;border-radius:99px}
+.d-up{color:var(--green);background:var(--greenBg)} .d-down{color:var(--red);background:var(--redBg)}
+.kpi-lbl{color:var(--mut);font-size:13.5px;font-weight:500;line-height:1.4}
+.kpi-val{font-size:28px;font-weight:800;letter-spacing:-.6px;margin-top:4px;font-variant-numeric:tabular-nums}
+.bump{animation:bump .4s ease}
+@keyframes bump{35%{transform:translateY(-3px);opacity:.7}}
+
+/* ============ cards / panels ============ */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:22px;box-shadow:var(--sh)}
+.card h3{font-size:17px;font-weight:700;letter-spacing:-.2px}
+.card .sub{color:var(--mut);font-size:13px;margin-top:3px}
+.card-h{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px;gap:10px;flex-wrap:wrap}
+.row2{display:grid;grid-template-columns:1.5fr 1fr;gap:16px;margin-bottom:22px}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px}
+@media(max-width:1150px){.row2{grid-template-columns:1fr}.row3{grid-template-columns:1fr}}
+.chart-box{position:relative;height:280px}
+.pill{font-size:12px;font-weight:600;padding:6px 13px;border-radius:99px;display:inline-flex;align-items:center;gap:7px}
+.p-green{color:var(--green);background:var(--greenBg)}
+.p-red{color:var(--red);background:var(--redBg)}
+.pulse{width:8px;height:8px;border-radius:50%;background:var(--green);animation:pulse 1.6s infinite}
+.pulse.r{background:var(--red)}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(22,163,74,.45)}70%{box-shadow:0 0 0 8px rgba(22,163,74,0)}100%{box-shadow:0 0 0 0 rgba(22,163,74,0)}}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:var(--mut);margin-top:6px}
+.legend i{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:7px}
+
+/* health legend grid */
+.health-legend{display:grid;grid-template-columns:1fr 1fr;gap:10px 22px;margin-top:18px;font-size:13.5px}
+.health-legend div{display:flex;justify-content:space-between;align-items:center}
+.health-legend b{font-weight:700}
+
+/* ============ mini stat boxes (RFID panel) ============ */
+.mini-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px}
+.mini{border-radius:13px;padding:14px;text-align:center}
+.m-purple{background:#F3EEFF} .m-pink{background:#FDF2F8} .m-green{background:#ECFDF5}
+.mini .l{font-size:12px;color:var(--mut);font-weight:500}
+.mini .v{font-size:22px;font-weight:800;margin-top:3px;font-variant-numeric:tabular-nums}
+.m-purple .v{color:#6D28D9}.m-pink .v{color:#BE185D}.m-green .v{color:#047857}
+
+/* scans list */
+.scan-list{display:flex;flex-direction:column;gap:10px;max-height:300px;overflow-y:auto;scrollbar-width:thin}
+.scan-row{display:flex;align-items:center;gap:13px;background:#F9FAFB;border:1px solid var(--line);border-radius:13px;padding:12px 14px;animation:slideIn .3s ease}
+@keyframes slideIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1}}
+.scan-ico{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;flex:0 0 40px;color:#fff}
+.s-out{background:linear-gradient(135deg,#818CF8,#6366F1)} .s-in{background:linear-gradient(135deg,#34D399,#10B981)}
+.scan-row .nm{font-weight:600;font-size:13.5px;line-height:1.35}
+.scan-row .meta{font-size:12px;color:var(--mut);margin-top:1px}
+.scan-row .ago{margin-left:auto;font-size:12px;color:var(--dim);white-space:nowrap;display:flex;align-items:center;gap:5px}
+
+/* alerts list */
+.alert-row{display:flex;gap:13px;background:#F9FAFB;border:1px solid var(--line);border-radius:13px;padding:14px;margin-bottom:10px;animation:slideIn .3s ease}
+.alert-ico{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;flex:0 0 40px}
+.a-red{background:var(--redBg);color:var(--red)} .a-amber{background:var(--amberBg);color:var(--amber)} .a-blue{background:var(--blueBg);color:var(--blue)} .a-green{background:var(--greenBg);color:var(--green)}
+.alert-row b{font-size:13.5px;display:block}
+.alert-row p{font-size:12.5px;color:var(--mut);margin-top:2px;line-height:1.45}
+.alert-row .ago{font-size:11.5px;color:var(--dim);margin-top:5px}
+.viewall{border:none;background:transparent;color:var(--purple);font-weight:600;font-size:13.5px}
+.viewall:hover{text-decoration:underline}
+
+/* expiry alert cards */
+.exp-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
+.exp-stat{border-radius:13px;padding:13px;text-align:center}
+.x-red{background:#FFF1F2} .x-amber{background:#FFFBEB} .x-green{background:#ECFDF5}
+.exp-stat .l{font-size:11.5px;color:var(--mut);font-weight:600;display:flex;align-items:center;justify-content:center;gap:5px}
+.exp-stat .v{font-size:22px;font-weight:800;margin-top:3px}
+.x-red .v{color:var(--red)}.x-amber .v{color:var(--amber)}.x-green .v{color:#047857}
+.exp-list{max-height:300px;overflow-y:auto;scrollbar-width:thin;display:flex;flex-direction:column;gap:10px}
+.exp-card{border-radius:14px;padding:15px 16px;color:#fff;position:relative}
+.e-crit{background:linear-gradient(135deg,#F87171,#EF4444)}
+.e-warn{background:linear-gradient(135deg,#FBBF24,#F59E0B)}
+.exp-card .x{position:absolute;top:12px;right:13px;background:rgba(255,255,255,.25);border:none;color:#fff;width:22px;height:22px;border-radius:50%;font-size:12px;line-height:1}
+.exp-card b{font-size:14.5px}
+.exp-card .meta{font-size:12.5px;opacity:.92;margin-top:4px;display:flex;gap:12px;flex-wrap:wrap}
+.exp-card .foot{display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:12.5px}
+.exp-card .tagx{background:rgba(255,255,255,.28);padding:4px 11px;border-radius:7px;font-weight:700;font-size:10.5px;letter-spacing:.8px}
+
+/* ============ table ============ */
+.tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.inp{background:#fff;border:1px solid var(--line2);border-radius:11px;padding:10px 14px;font-size:13.5px;font-family:inherit;outline:none;color:var(--ink)}
+.inp:focus{border-color:var(--purple2)}
+.inp.grow{flex:1;min-width:220px}
+select.inp{cursor:pointer;color:var(--mut)}
+.tbl-wrap{overflow:auto;border:1px solid var(--line);border-radius:14px;max-height:560px;background:#fff}
+table{width:100%;border-collapse:collapse;min-width:1000px;font-size:13px}
+thead th{position:sticky;top:0;background:#F9FAFB;text-align:left;font-size:11px;letter-spacing:.8px;text-transform:uppercase;color:var(--mut);font-weight:600;padding:13px 15px;border-bottom:1px solid var(--line);cursor:pointer;user-select:none;white-space:nowrap;z-index:2}
+thead th:hover{color:var(--ink)}
+thead th .arr{color:var(--purple);margin-left:4px}
+tbody td{padding:12px 15px;border-bottom:1px solid #F1F3F7;white-space:nowrap;font-variant-numeric:tabular-nums}
+tbody tr:hover{background:#FAF9FF}
+tbody tr.flash{animation:flash 1.1s ease}
+@keyframes flash{0%{background:#F3EEFF}100%{background:transparent}}
+.sku{color:var(--purple);font-weight:600;font-size:12.5px}
+.itm{max-width:280px;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.muted{color:var(--mut)}
+.badge{font-size:10.5px;font-weight:700;letter-spacing:.5px;padding:5px 10px;border-radius:7px;text-transform:uppercase}
+.b-red{color:var(--red);background:var(--redBg)} .b-amber{color:var(--amber);background:var(--amberBg)}
+.b-green{color:var(--green);background:var(--greenBg)} .b-blue{color:var(--blue);background:var(--blueBg)}
+.b-grey{color:var(--mut);background:#F3F4F6}
+.risk-bar{display:flex;align-items:center;gap:9px}
+.risk-track{width:60px;height:6px;border-radius:5px;background:#EEF0F4;overflow:hidden}
+.risk-fill{height:100%;border-radius:5px}
+.tbl-foot{font-size:12.5px;color:var(--mut);padding:13px 4px 0}
+
+/* settings/simple pages */
+.plain-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+/* ============ toast pop-up alerts ============ */
+#toastWrap{position:fixed;top:78px;right:22px;z-index:200;display:flex;flex-direction:column;gap:12px;max-width:360px}
+.toast{display:flex;gap:13px;align-items:flex-start;background:#fff;border:1px solid var(--line);border-left-width:5px;border-radius:13px;
+  padding:14px 16px;box-shadow:0 12px 32px rgba(17,24,39,.16);animation:toastIn .35s cubic-bezier(.2,.9,.3,1.3);position:relative;overflow:hidden}
+.toast.out{animation:toastOut .35s ease forwards}
+@keyframes toastIn{from{opacity:0;transform:translateX(40px) scale(.95)}to{opacity:1;transform:none}}
+@keyframes toastOut{to{opacity:0;transform:translateX(40px) scale(.95);height:0;padding-top:0;padding-bottom:0;margin:0}}
+.toast.t-crit{border-left-color:var(--red)} .toast.t-warn{border-left-color:var(--amber)}
+.toast.t-low{border-left-color:#6366F1} .toast.t-ok{border-left-color:var(--green)}
+.toast-ico{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;flex:0 0 38px}
+.t-crit .toast-ico{background:var(--redBg);color:var(--red)} .t-warn .toast-ico{background:var(--amberBg);color:var(--amber)}
+.t-low .toast-ico{background:#EEF2FF;color:#6366F1} .t-ok .toast-ico{background:var(--greenBg);color:var(--green)}
+.toast b{font-size:13.5px;display:block;margin-bottom:2px}
+.toast p{font-size:12.5px;color:var(--mut);line-height:1.45}
+.toast .tclose{position:absolute;top:9px;right:11px;border:none;background:transparent;color:var(--dim);font-size:15px;cursor:pointer;line-height:1}
+.toast .tbar{position:absolute;left:0;bottom:0;height:3px;background:currentColor;opacity:.35;animation:tbar 6s linear forwards}
+.t-crit .tbar{color:var(--red)} .t-warn .tbar{color:var(--amber)} .t-low .tbar{color:#6366F1} .t-ok .tbar{color:var(--green)}
+@keyframes tbar{from{width:100%}to{width:0}}
+@media(max-width:560px){#toastWrap{left:12px;right:12px;max-width:none}}
+
+/* ============ manage modal fields ============ */
+.fld{display:flex;flex-direction:column;gap:5px}
+.fld span{font-size:12px;color:var(--mut);font-weight:600}
+.mg-btn{border:none;background:transparent;cursor:pointer;padding:6px 9px;border-radius:8px;font-size:12.5px;font-weight:600}
+.mg-edit{color:var(--blue)} .mg-edit:hover{background:var(--blueBg)}
+.mg-del{color:var(--red)} .mg-del:hover{background:var(--redBg)}
+
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+<div id="toastWrap"></div>
+<div id="mgModal" style="display:none;position:fixed;inset:0;z-index:300;background:rgba(17,24,39,.45);align-items:center;justify-content:center;padding:20px">
+  <div style="background:#fff;border-radius:18px;max-width:600px;width:100%;max-height:90vh;overflow-y:auto;box-shadow:0 24px 60px rgba(0,0,0,.3)">
+    <div style="padding:22px 24px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center">
+      <h3 id="mgModalTitle" style="font-size:18px;font-weight:700">Add Product</h3>
+      <button id="mgClose" style="border:none;background:transparent;font-size:20px;color:var(--dim);cursor:pointer">✕</button>
+    </div>
+    <div style="padding:22px 24px;display:grid;grid-template-columns:1fr 1fr;gap:14px">
+      <label class="fld"><span>SKU / Item Code *</span><input class="inp" id="fCode" placeholder="e.g. FH2112"></label>
+      <label class="fld"><span>Batch No *</span><input class="inp" id="fBatch" placeholder="e.g. 25A260326-2"></label>
+      <label class="fld" style="grid-column:1/3"><span>Item Description</span><input class="inp" id="fDesc" placeholder="e.g. AASHIRVAAD ATTA 5KG"></label>
+      <label class="fld"><span>Category</span><select class="inp" id="fCat2"></select></label>
+      <label class="fld"><span>MRP (₹)</span><input class="inp" id="fMrp" type="number" min="0" step="0.01" placeholder="0"></label>
+      <label class="fld"><span>Mfg Date</span><input class="inp" id="fMfg" placeholder="DD-Mon-YYYY"></label>
+      <label class="fld"><span>Expiry Date</span><input class="inp" id="fExp" placeholder="DD-Mon-YYYY"></label>
+      <label class="fld"><span>Opening Stock</span><input class="inp" id="fOpen" type="number" min="0" placeholder="0"></label>
+      <label class="fld"><span>Units Sold</span><input class="inp" id="fSold" type="number" min="0" placeholder="0"></label>
+      <label class="fld"><span>Closing / On Hand</span><input class="inp" id="fClose" type="number" min="0" placeholder="0"></label>
+      <label class="fld"><span>Discount (%)</span><input class="inp" id="fDisc" type="number" min="0" step="0.5" placeholder="0"></label>
+      <label class="fld" style="grid-column:1/3"><span>Flag / Notes</span>
+        <select class="inp" id="fNotes"><option value="">— None —</option><option>Fast moving</option><option>Slow moving</option><option>STOCKOUT RISK</option><option>Low stock</option><option>Near expiry - prioritise</option><option>New batch arrived</option><option>Seasonal demand</option></select></label>
+    </div>
+    <div style="padding:18px 24px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:10px">
+      <button class="inp" id="mgCancel">Cancel</button>
+      <button class="inp" id="mgSave" style="background:var(--purple);color:#fff;border-color:var(--purple);font-weight:600">Save Product</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= SIDEBAR ================= -->
+<aside class="sidebar" id="sidebar">
+  <div class="logo">
+    <h1>Xypera Inventory</h1>
+    <p>AI-Powered Warehouse Intelligence</p>
+  </div>
+  <nav id="nav"></nav>
+  <div class="side-foot">
+    <b>RFID Node Mesh</b>
+    <span>ESP32 + MFRC522 · Dock 02 online · 122 tags registered</span>
+  </div>
+</aside>
+
+<!-- ================= MAIN ================= -->
+<div class="main">
+  <div class="topbar">
+    <button class="burger" id="burger" aria-label="Menu">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+    </button>
+    <div class="searchbox">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+      <input id="globalSearch" type="text" placeholder="Search inventory, products, or warehouses...">
+    </div>
+    <span class="pill p-red" id="connPill" style="white-space:nowrap"><span class="pulse r" style="background:var(--amber)"></span>DEMO MODE</span>
+    <button class="bell" aria-label="Notifications">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#374151" stroke-width="2"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg>
+    </button>
+    <div class="user">
+      <div class="avatar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg></div>
+      <div><b>Admin User</b><span>admin@xypera.com</span></div>
+    </div>
+  </div>
+
+  <!-- ========== DASHBOARD ========== -->
+  <section class="content show" id="view-dashboard">
+    <div class="page-h">
+      <h2>Dashboard Overview</h2>
+      <p>Real-time inventory intelligence powered by AI and RFID technology</p>
+    </div>
+
+    <div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
+      <div class="kpi"><div class="kpi-top"><div class="tile t-blue"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8"/></svg></div><span class="delta d-up" id="dUnits">+8.2%</span></div>
+        <div class="kpi-lbl">Total Units On Hand</div><div class="kpi-val" id="kUnits">0</div></div>
+      <div class="kpi"><div class="kpi-top"><div class="tile t-green"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M22 17l-7.5-7.5-4 4L2 6"/><path d="M16 17h6v-6"/></svg></div><span class="delta d-up">+5.2%</span></div>
+        <div class="kpi-lbl">Stock Value at MRP</div><div class="kpi-val" id="kValue">₹0</div></div>
+      <div class="kpi"><div class="kpi-top"><div class="tile t-orange"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/></svg></div><span class="delta d-down">-15.3%</span></div>
+        <div class="kpi-lbl">Low Stock Alerts</div><div class="kpi-val" id="kLow">0</div></div>
+      <div class="kpi"><div class="kpi-top"><div class="tile t-violet"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg></div><span class="delta d-down" id="dExp">!</span></div>
+        <div class="kpi-lbl">Expiring ≤ 180 Days</div><div class="kpi-val" id="kExp">0</div></div>
+    </div>
+
+    <div class="row2">
+      <div class="card">
+        <div class="card-h">
+          <div><h3>AI Demand Forecast</h3><div class="sub">Predictive analytics powered by machine learning</div></div>
+          <div class="legend"><span><i style="background:#6366F1"></i>Actual</span><span><i style="background:#A855F7"></i>AI Forecast</span></div>
+        </div>
+        <div class="chart-box"><canvas id="forecastChart"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><div><h3>Inventory Health</h3><div class="sub">Real-time stock distribution</div></div></div>
+        <div class="chart-box" style="height:230px"><canvas id="healthChart"></canvas></div>
+        <div class="health-legend" id="healthLegend"></div>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- ========== RFID LIVE SCAN ========== -->
+  <section class="content" id="view-rfid">
+    <div class="page-h"><h2>RFID Live Scan</h2><p>Gate reader feed · ESP32 node mesh · Dock 02</p></div>
+    <div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">
+      <div class="kpi"><div class="kpi-top"><div class="tile t-pink"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 000 8.4M16.2 7.8a6 6 0 010 8.4"/></svg></div></div><div class="kpi-lbl">Scans / min</div><div class="kpi-val" id="r1">0</div></div>
+      <div class="kpi"><div class="kpi-top"><div class="tile t-blue"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M21 8l-9-5-9 5 9 5 9-5z"/></svg></div></div><div class="kpi-lbl">Outbound today</div><div class="kpi-val" id="r2">0</div></div>
+      <div class="kpi"><div class="kpi-top"><div class="tile t-green"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M12 19V5M5 12l7-7 7 7"/></svg></div></div><div class="kpi-lbl">Inbound today</div><div class="kpi-val" id="r3">0</div></div>
+      <div class="kpi"><div class="kpi-top"><div class="tile t-violet"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M12 2a7 7 0 017 7c0 5-7 13-7 13S5 14 5 9a7 7 0 017-7z"/></svg></div></div><div class="kpi-lbl">Tags registered</div><div class="kpi-val">122</div></div>
+    </div>
+    <div class="card" style="margin-bottom:16px">
+      <div class="card-h"><div><h3>Manual Stock Entry</h3><div class="sub">Record outgoing / incoming stock without a reader — same effect as an RFID scan</div></div></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        <input class="inp grow" id="meSku" list="skuList" placeholder="Type SKU or item name…" style="min-width:260px">
+        <datalist id="skuList"></datalist>
+        <input class="inp" id="meQty" type="number" min="1" value="1" style="width:90px" title="Quantity">
+        <button class="inp" id="meOut" style="background:#EF4444;color:#fff;border-color:#EF4444;font-weight:700">Stock OUT ↓</button>
+        <button class="inp" id="meIn" style="background:#10B981;color:#fff;border-color:#10B981;font-weight:700">Stock IN ↑</button>
+      </div>
+      <div id="meStatus" style="font-size:12.5px;color:var(--mut);margin-top:10px"></div>
+    </div>
+
+    <div class="row2" style="grid-template-columns:1fr 1.5fr">
+      <div class="card">
+        <div class="card-h">
+          <div><h3>RFID Live Scan</h3><div class="sub">Real-time inventory tracking</div></div>
+          <span class="pill p-green"><span class="pulse"></span>Active</span>
+        </div>
+        <div class="mini-stats">
+          <div class="mini m-purple"><div class="l">Scans/min</div><div class="v" id="mScansMin">0</div></div>
+          <div class="mini m-pink"><div class="l">Today</div><div class="v" id="mToday">2,847</div></div>
+          <div class="mini m-green"><div class="l">Accuracy</div><div class="v">99.8%</div></div>
+        </div>
+        <b style="font-size:14px">Recent Scans</b>
+        <div class="scan-list" id="scanList" style="margin-top:11px;max-height:420px"></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><div><h3>Scan Stream</h3><div class="sub">Most recent gate events</div></div><span class="pill p-green"><span class="pulse"></span>Live</span></div>
+        <div class="scan-list" id="scanListBig" style="max-height:520px"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== LIVE EXPIRY ALERTS ========== -->
+  <section class="content" id="view-expiry">
+    <div class="page-h"><h2>Live Expiry Alerts</h2><p>Real-time product expiration monitoring · FEFO priority queue</p></div>
+    <div class="row2" style="grid-template-columns:1fr 1.6fr">
+      <div class="card">
+        <div class="card-h">
+          <div><h3>Exposure <span class="pulse r" style="display:inline-block;vertical-align:middle;margin-left:4px"></span></h3>
+          <div class="sub">Batches expiring within 180 days</div></div>
+          <span class="pill p-red" id="expActive">0 Active</span>
+        </div>
+        <div class="exp-stats" style="grid-template-columns:1fr;gap:12px">
+          <div class="exp-stat x-red" style="text-align:left;padding:16px"><div class="l">● Critical — ≤ 90 days</div><div class="v" id="xCrit">0</div></div>
+          <div class="exp-stat x-amber" style="text-align:left;padding:16px"><div class="l">⚠ Warning — 91–180 days</div><div class="v" id="xWarn">0</div></div>
+          <div class="exp-stat x-green" style="text-align:left;padding:16px"><div class="l">◈ Total units at risk</div><div class="v" id="xUnits">0</div></div>
+        </div>
+        <div style="font-size:12.5px;color:var(--mut);margin-top:14px;line-height:1.6">Recommended action: push critical batches first (FEFO), apply clearance discounts, and pause reorders on flagged SKUs.</div>
+      </div>
+      <div class="card">
+        <div class="card-h"><div><h3>Expiring Batches</h3><div class="sub">Sorted by days remaining — dismiss with ✕ once actioned</div></div></div>
+        <div class="exp-list" id="expList" style="max-height:640px"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== INVENTORY ========== -->
+  <section class="content" id="view-inventory">
+    <div class="page-h"><h2>Inventory</h2><p>Batch-level ledger from Subcategory_WithData.xlsx · click headers to sort</p></div>
+    <div class="tools">
+      <input class="inp grow" id="tSearch" placeholder="Search SKU, item, batch no…">
+      <select class="inp" id="tCat"><option value="">All categories</option></select>
+      <select class="inp" id="tBand"><option value="">All risk bands</option><option>High</option><option>Medium</option><option>Low</option></select>
+      <select class="inp" id="tFlag"><option value="">All flags</option></select>
+    </div>
+    <div class="tbl-wrap"><table><thead><tr id="thead"></tr></thead><tbody id="tbody"></tbody></table></div>
+    <div class="tbl-foot" id="tblFoot"></div>
+  </section>
+
+  <!-- ========== MANAGE STOCK ========== -->
+  <section class="content" id="view-manage">
+    <div class="page-h"><h2>Manage Stock</h2><p>Add, edit, or remove products · changes save to the database</p></div>
+    <div class="card" id="mgNotice" style="margin-bottom:16px;display:none">
+      <div style="display:flex;gap:13px;align-items:center">
+        <div class="alert-ico a-amber"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/></svg></div>
+        <div><b style="font-size:13.5px">Demo mode — changes are local only</b>
+        <p style="font-size:12.5px;color:var(--mut)">Connect to the live server (open via http://localhost:3000 or Settings) to save changes to the database permanently.</p></div>
+      </div>
+    </div>
+    <div class="tools">
+      <input class="inp grow" id="mgSearch" placeholder="Search SKU, item, batch…">
+      <button class="inp" id="mgAdd" style="background:var(--purple);color:#fff;border-color:var(--purple);font-weight:600">+ Add Product</button>
+    </div>
+    <div class="tbl-wrap" style="max-height:560px"><table style="min-width:920px">
+      <thead><tr><th>SKU</th><th>Item</th><th>Cat</th><th>Batch</th><th>MRP ₹</th><th>Expiry</th><th>On Hand</th><th>Flag</th><th style="text-align:right">Actions</th></tr></thead>
+      <tbody id="mgBody"></tbody></table></div>
+    <div class="tbl-foot" id="mgFoot"></div>
+  </section>
+
+  <!-- ========== ANALYTICS ========== -->
+  <section class="content" id="view-analytics">
+    <div class="page-h"><h2>Analytics</h2><p>Category performance and risk distribution</p></div>
+    <div class="row2">
+      <div class="card"><div class="card-h"><div><h3>Stock Value by Category</h3><div class="sub">₹ at MRP, closing stock</div></div></div>
+        <div class="chart-box" style="height:360px"><canvas id="catChart"></canvas></div></div>
+      <div class="card"><div class="card-h"><div><h3>Risk Mix</h3><div class="sub">Score = 0.65·Time + 0.20·Velocity + 0.15·Quantity</div></div></div>
+        <div class="chart-box" style="height:300px"><canvas id="riskChart"></canvas></div></div>
+    </div>
+    <div class="row2">
+      <div class="card"><div class="card-h"><div><h3>Top Sellers</h3><div class="sub">Units sold this period</div></div></div><div id="topSellers"></div></div>
+      <div class="card"><div class="card-h"><div><h3>Highest Risk Batches</h3><div class="sub">Prioritise for liquidation / FEFO push</div></div></div><div id="topRisk"></div></div>
+    </div>
+    <div class="row2" style="grid-template-columns:1fr 1fr;margin-top:0">
+      <div class="card">
+        <div class="card-h">
+          <div><h3>🔥 Fast Moving Products</h3><div class="sub">Highest sell-through — keep replenished</div></div>
+          <span class="pill p-green" id="fastCount">0</span>
+        </div>
+        <div id="fastList"></div>
+      </div>
+      <div class="card">
+        <div class="card-h">
+          <div><h3>🐌 Slow Moving Products</h3><div class="sub">Low sell-through with stock locked — consider discounts</div></div>
+          <span class="pill p-red" id="slowCount">0</span>
+        </div>
+        <div id="slowList"></div>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- ========== AI FORECAST ========== -->
+  <section class="content" id="view-forecast">
+    <div class="page-h"><h2>AI Forecast</h2><p>14-day demand projection per category</p></div>
+    <div class="card">
+      <div class="card-h">
+        <div><h3>Demand Projection</h3><div class="sub">Based on current sell-through velocity</div></div>
+        <select class="inp" id="fcCat"></select>
+      </div>
+      <div class="chart-box" style="height:360px"><canvas id="fcChart"></canvas></div>
+    </div>
+  </section>
+
+  <!-- ========== SMART ALERTS ========== -->
+  <section class="content" id="view-alerts">
+    <div class="page-h"><h2>Smart Alerts</h2><p>Every flagged batch from the live ledger</p></div>
+    <div class="card" id="allAlerts"></div>
+  </section>
+
+  <!-- ========== WAREHOUSE ========== -->
+  <section class="content" id="view-warehouse">
+    <div class="page-h"><h2>Warehouse</h2><p>BSN Traders Pvt. Ltd. · Hubballi Distribution Centre</p></div>
+    <div class="plain-grid" id="whGrid"></div>
+  </section>
+
+  <!-- ========== STOCK HISTORY ========== -->
+  <section class="content" id="view-history">
+    <div class="page-h"><h2>Stock History</h2><p>Permanent transaction log — every IN and OUT, stored in the database</p></div>
+    <div class="card" id="histNotice" style="margin-bottom:16px;display:none">
+      <div style="display:flex;gap:13px;align-items:center">
+        <div class="alert-ico a-amber"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg></div>
+        <div><b style="font-size:13.5px">Connect to the live server to see stored history</b>
+        <p style="font-size:12.5px;color:var(--mut)">The transaction log is recorded by the gateway. Open this dashboard via the server (http://localhost:3000) or connect from Settings.</p></div>
+      </div>
+    </div>
+    <div class="card" style="margin-bottom:16px">
+      <div class="card-h"><div><h3>Daily Stock Movement</h3><div class="sub">Units dispatched vs received, from the transaction log</div></div>
+        <div class="legend"><span><i style="background:#EF4444"></i>Out</span><span><i style="background:#10B981"></i>In</span></div></div>
+      <div class="chart-box" style="height:280px"><canvas id="histChart"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><div><h3>Transaction Log</h3><div class="sub">Newest first · stored permanently in the database</div></div>
+        <button class="inp" id="histRefresh" style="font-weight:600">↻ Refresh</button></div>
+      <div class="tbl-wrap" style="max-height:520px"><table style="min-width:680px">
+        <thead><tr><th>Time</th><th>Direction</th><th>Qty</th><th>SKU</th><th>Item</th><th>On Hand After</th><th>Reader</th></tr></thead>
+        <tbody id="histBody"></tbody></table></div>
+      <div class="tbl-foot" id="histFoot"></div>
+    </div>
+  </section>
+
+  <!-- ========== REPORTS ========== -->
+  <section class="content" id="view-reports">
+    <div class="page-h"><h2>Reports</h2><p>Period summary computed from live data</p></div>
+    <div class="plain-grid" id="repGrid"></div>
+  </section>
+
+  <!-- ========== SETTINGS ========== -->
+  <section class="content" id="view-settings">
+    <div class="page-h"><h2>Settings</h2><p>Demo configuration</p></div>
+    <div class="card" style="max-width:560px">
+      <h3 style="margin-bottom:14px">Live Simulation</h3>
+      <label style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);font-size:14px">
+        RFID scan simulation <input type="checkbox" id="simToggle" checked style="width:18px;height:18px;accent-color:var(--purple)"></label>
+      <label style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;font-size:14px">
+        Scan interval
+        <select class="inp" id="simSpeed"><option value="fast">Fast (~1.5s)</option><option value="normal" selected>Normal (~3s)</option><option value="slow">Slow (~6s)</option></select>
+      </label>
+      <p style="font-size:12.5px;color:var(--mut);margin-top:12px">Simulation runs only while no live server is connected.</p>
+    </div>
+    <div class="card" style="max-width:560px;margin-top:16px">
+      <h3 style="margin-bottom:6px">Live Server Connection</h3>
+      <p style="font-size:12.5px;color:var(--mut);margin-bottom:14px">Point the dashboard at the Xypera Node.js gateway (Socket.IO). When connected, real ESP32 RFID scans replace the simulation.</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <input class="inp grow" id="srvUrl" placeholder="http://192.168.1.50:3000" value="">
+        <button class="inp" id="srvBtn" style="background:var(--purple);color:#fff;border-color:var(--purple);font-weight:600">Connect</button>
+      </div>
+      <div id="srvStatus" style="font-size:12.5px;color:var(--mut);margin-top:12px">Not connected — running on demo simulation.</div>
+    </div>
+  </section>
+</div>
+</div>
+
+<script id="DATA" type="application/json">[{"cat":"AG","code":"11825","desc":"MD FOT SILVER DIYA RS.20(UNLOCKED)_11825","batch":"0219SI_SA1210903430","mrp":20.0,"mfg":"23-Jan-2026","exp":"29-Dec-2027","open":239,"sold":56,"close":183,"dmg":0,"ret":0,"disc":0.0,"notes":"Slow moving"},{"cat":"AG","code":"11849","desc":"MD CLASSIC CHANDAN RS.50_11849","batch":"0221CRS_SA1210903430","mrp":50.0,"mfg":"17-Aug-2025","exp":"24-Jul-2027","open":57,"sold":8,"close":49,"dmg":0,"ret":0,"disc":1.0,"notes":"STOCKOUT RISK"},{"cat":"AG","code":"11944","desc":"MD 114 ZIPLOCK 4IN1 MT_11944","batch":"0521GI_SA1210903430","mrp":65.0,"mfg":"19-Aug-2025","exp":"01-Aug-2027","open":164,"sold":64,"close":100,"dmg":0,"ret":0,"disc":0.0,"notes":"STOCKOUT RISK"},{"cat":"AG","code":"11961","desc":"MANGALDEEP RS.50 MARIGOLD_11961","batch":"0520139_SA1210903430","mrp":50.0,"mfg":"17-Aug-2025","exp":"02-Aug-2027","open":121,"sold":21,"close":98,"dmg":2,"ret":0,"disc":0.0,"notes":"Near expiry - prioritise"},{"cat":"AG","code":"12501","desc":"MD TEMPLE SANCTUM RS.100-PR_12501","batch":"A290125024-1-0401450","mrp":100.0,"mfg":"31-Jan-2026","exp":"17-Jan-2028","open":266,"sold":72,"close":194,"dmg":0,"ret":0,"disc":0.0,"notes":"Fast moving"},{"cat":"AG","code":"12502","desc":"MD TEMPLE DIVINITY RS.100-PR_12502","batch":"A290225073-2-053044","mrp":100.0,"mfg":"17-Jan-2026","exp":"21-Jan-2028","open":146,"sold":20,"close":126,"dmg":0,"ret":0,"disc":2.0,"notes":"Slow moving"},{"cat":"AT","code":"FA2116","desc":"AASHIRVAAD SUPERIOR MP ATTA 0.5KG_FA2116","batch":"11A220126-1-06301467","mrp":38.5,"mfg":"13-Dec-2025","exp":"13-Jun-2027","open":171,"sold":21,"close":150,"dmg":0,"ret":0,"disc":0.0,"notes":""},{"cat":"AT","code":"FA2132C","desc":"AASHIRVAAD ATTA MULTIGRAINS - 5KG_FA2132C","batch":"25A260326","mrp":406.0,"mfg":"26-Mar-2026","exp":"29-Sep-2027","open":203,"sold":58,"close":145,"dmg":0,"ret":0,"disc":0.0,"notes":""},{"cat":"AT","code":"FA2133C","desc":"AASHIRVAAD ATTA MULTIGRAINS -1 KG_FA2133C","batch":"25A180226","mrp":84.0,"mfg":"18-Feb-2026","exp":"08-Aug-2027","open":314,"sold":136,"close":178,"dmg":0,"ret":0,"disc":0.0,"notes":"Slow moving"},{"cat":"AT","code":"FB2115","desc":"AASHIRVAAD SUPERIOR MP ATTA 2KG_FB2115","batch":"11B170326","mrp":116.0,"mfg":"17-Mar-2026","exp":"13-Sep-2027","open":275,"sold":100,"close":175,"dmg":0,"ret":0,"disc":1.5,"notes":"Seasonal demand"},{"cat":"AT","code":"FB2115","desc":"AASHIRVAAD SUPERIOR MP ATTA 2KG_FB2115","batch":"11B170326-1-21151073","mrp":116.0,"mfg":"29-Nov-2025","exp":"29-May-2027","open":432,"sold":225,"close":207,"dmg":0,"ret":0,"disc":0.0,"notes":"New batch arrived"},{"cat":"AT","code":"FD2113","desc":"AASHIRVAAD SUPERIOR MP ATTA 1KG_FD2113","batch":"25B310326","mrp":74.0,"mfg":"31-Mar-2026","exp":"17-Sep-2027","open":510,"sold":119,"close":393,"dmg":0,"ret":2,"disc":2.0,"notes":""},{"cat":"AT","code":"FH2112","desc":"AASHIRVAAD SUPERIOR MP ATTA 5KG_FH2112","batch":"25A260326-2-173007","mrp":358.0,"mfg":"09-Jul-2025","exp":"28-Dec-2026","open":758,"sold":249,"close":509,"dmg":0,"ret":0,"disc":1.5,"notes":"STOCKOUT RISK"},{"cat":"AT","code":"FL2111","desc":"AASHIRVAAD SUPERIOR MP ATTA 10KG_FL2111","batch":"25B310326","mrp":644.0,"mfg":"31-Mar-2026","exp":"25-Sep-2027","open":538,"sold":295,"close":243,"dmg":0,"ret":0,"disc":0.0,"notes":"Fast moving"},{"cat":"BC","code":"FV210100","desc":"AASHIRVAAD VERMICELLI ROASTED 400G_FV210100","batch":"22C010226","mrp":65.0,"mfg":"01-Feb-2026","exp":"27-Jan-2027","open":126,"sold":60,"close":65,"dmg":1,"ret":0,"disc":0.0,"notes":"New batch arrived"},{"cat":"BC","code":"FV210101","desc":"AASHIRVAAD VERMICELLI ROASTED 850G_FV210101","batch":"22B041025","mrp":124.0,"mfg":"04-Oct-2025","exp":"05-Oct-2026","open":296,"sold":117,"close":179,"dmg":0,"ret":0,"disc":0.0,"notes":"Fast moving"},{"cat":"BC","code":"FV210201","desc":"AASHIRVAADVERMICELLINONROASTED400G_FV210201","batch":"2120JAN26","mrp":49.0,"mfg":"13-Nov-2025","exp":"10-Nov-2026","open":85,"sold":37,"close":49,"dmg":0,"ret":1,"disc":1.5,"notes":"New batch arrived"},{"cat":"BC","code":"FV210300B","desc":"ASVD ROASTED SHORT VERMICELLI 180G_FV210300B","batch":"41A240425","mrp":26.0,"mfg":"24-Apr-2025","exp":"24-Apr-2026","open":254,"sold":39,"close":215,"dmg":0,"ret":0,"disc":1.5,"notes":"Near expiry - prioritise"},{"cat":"BC","code":"FBCBE0200AKD","desc":"AASHIRVAAD BESAN 200G AP&KT_FBCBE0200AKD","batch":"33B150226","mrp":33.0,"mfg":"15-Feb-2026","exp":"11-Feb-2027","open":470,"sold":88,"close":382,"dmg":1,"ret":1,"disc":1.5,"notes":"Seasonal demand"},{"cat":"BC","code":"FBCBE0500AKD","desc":"AASHIRVAAD BESAN 500G AP&KT_FBCBE0500AKD","batch":"33B230226","mrp":80.0,"mfg":"23-Feb-2026","exp":"19-Feb-2027","open":391,"sold":77,"close":314,"dmg":0,"ret":0,"disc":0.0,"notes":"Slow moving"},{"cat":"BC","code":"FBCRBA100A","desc":"AASHIRVAAD BANSI RAVA 01KG AP&KT_FBCRBA100A","batch":"23A260226","mrp":76.0,"mfg":"26-Feb-2026","exp":"16-Feb-2027","open":330,"sold":36,"close":294,"dmg":1,"ret":1,"disc":1.5,"notes":""},{"cat":"BC","code":"FBCRSO100B","desc":"AASHIRVAAD SOOJI RAVA 01KG_FBCRSO100B","batch":"25A240326","mrp":86.0,"mfg":"24-Mar-2026","exp":"05-Mar-2027","open":203,"sold":109,"close":93,"dmg":1,"ret":0,"disc":0.0,"notes":""},{"cat":"BC","code":"FBCRSO500B","desc":"AASHIRVAAD SOOJI RAVA 500G_FBCRSO500B","batch":"25A230326","mrp":44.0,"mfg":"23-Mar-2026","exp":"27-Mar-2027","open":352,"sold":169,"close":183,"dmg":0,"ret":0,"disc":0.0,"notes":""},{"cat":"BI","code":"FA3401T","desc":"SUNFEAST NICE 64G_FA3401T","batch":"B08110226-1-06301467","mrp":9.0,"mfg":"24-Jun-2025","exp":"02-Apr-2026","open":721,"sold":224,"close":497,"dmg":0,"ret":0,"disc":1.0,"notes":"Near expiry - prioritise"},{"cat":"BI","code":"FA3402M","desc":"SUNFEAST NICE 142G_FA3402M","batch":"B08110226","mrp":22.0,"mfg":"11-Feb-2026","exp":"15-Nov-2026","open":419,"sold":125,"close":294,"dmg":0,"ret":0,"disc":0.0,"notes":""},{"cat":"BI","code":"FB101005MF","desc":"DARK FANTASY CHOCO FILLS 20G MF PR_FB101005MF","batch":"B11030326","mrp":10.0,"mfg":"03-Mar-2026","exp":"20-Nov-2026","open":330,"sold":43,"close":287,"dmg":0,"ret":0,"disc":1.0,"notes":""},{"cat":"BI","code":"FB101123LM","desc":"DARKFANTASY CHOCO FILLS 69G RS35_FB101123LM","batch":"B11291225-2-060118","mrp":35.0,"mfg":"13-Feb-2026","exp":"17-Nov-2026","open":746,"sold":96,"close":650,"dmg":0,"ret":0,"disc":2.0,"notes":""},{"cat":"BI","code":"FB101123MF","desc":"DARKFANTASY CHOCO FILLS69GRS35MFPR_FB101123MF","batch":"B11110326","mrp":35.0,"mfg":"11-Mar-2026","exp":"07-Dec-2026","open":343,"sold":82,"close":261,"dmg":0,"ret":0,"disc":0.0,"notes":""},{"cat":"BI","code":"FB101320M","desc":"DARKFANTASY CHO &NUT FILLS69G CBI_FB101320M","batch":"B11120326","mrp":140.0,"mfg":"12-Mar-2026","exp":"17-Dec-2026","open":584,"sold":294,"close":290,"dmg":0,"ret":0,"disc":5.0,"notes":""},{"cat":"BI","code":"FB101401J","desc":"DF CHOCO FILLS RS 05DISP 300G_FB101401J","batch":"B11030226","mrp":140.0,"mfg":"03-Feb-2026","exp":"29-Oct-2026","open":520,"sold":173,"close":347,"dmg":0,"ret":0,"disc":0.0,"notes":""},{"cat":"BI","code":"FB101610J","desc":"DARK FANTASY CHOCOFILLS 275 GM(9)_FB101610J","batch":"B11170724_SA12109034","mrp":170.0,"mfg":"27-Aug-2025","exp":"01-Jun-2026","open":447,"sold":223,"close":224,"dmg":0,"ret":0,"disc":0.0,"notes":"Near expiry - prioritise"},{"cat":"BI","code":"FB103601T","desc":"DARK FANTASYCHCOLATECRM39.5+15.8GP_FB103601T","batch":"B11260226","mrp":9.0,"mfg":"26-Feb-2026","exp":"12-Nov-2026","open":532,"sold":102,"close":431,"dmg":0,"ret":1,"disc":0.0,"notes":"Low stock"},{"cat":"BI","code":"FB104402MP","desc":"DARK FANTASY VANILLA 79GPR(1+1)_FB104402MP","batch":"B11230226-1-06301467","mrp":30.0,"mfg":"30-Jan-2026","exp":"13-Oct-2026","open":767,"sold":459,"close":310,"dmg":0,"ret":2,"disc":1.0,"notes":""},{"cat":"BI","code":"FB104501M","desc":"DARK FANTASY VANILLA CREAM 237G_FB104501M","batch":"B11250925","mrp":88.0,"mfg":"25-Sep-2025","exp":"20-Jun-2026","open":597,"sold":203,"close":394,"dmg":1,"ret":1,"disc":0.0,"notes":"Near expiry - prioritise"},{"cat":"BI","code":"FB104601T","desc":"DARK FANTASY VANILLACRM39.5+15.8GP_FB104601T","batch":"B11120326","mrp":9.0,"mfg":"12-Mar-2026","exp":"22-Nov-2026","open":499,"sold":116,"close":383,"dmg":0,"ret":0,"disc":5.0,"notes":"STOCKOUT RISK"},{"cat":"BI","code":"FB109040A","desc":"DARKFANTASYCHOCONUT DIPPED DISP 30_FB109040A","batch":"B11130324_SA12109034","mrp":240.0,"mfg":"15-Jul-2025","exp":"31-Mar-2026","open":294,"sold":73,"close":219,"dmg":2,"ret":0,"disc":0.0,"notes":"Near expiry - prioritise"},{"cat":"BI","code":"FB152816MG","desc":"DF YUMFILLS WHOOPIEPIEVEG242G(165)_FB152816MG","batch":"YUT040226","mrp":160.0,"mfg":"04-Feb-2026","exp":"09-Nov-2026","open":421,"sold":54,"close":367,"dmg":0,"ret":0,"disc":0.0,"notes":""},{"cat":"BI","code":"FB207201MB","desc":"DARK FANTASY BOURBON 90G BOGO(1+1)_FB207201MB","batch":"B08230326-1-01152146","mrp":30.0,"mfg":"04-Jul-2025","exp":"18-Mar-2026","open":971,"sold":187,"close":784,"dmg":0,"ret":0,"disc":1.0,"notes":"Near expiry - prioritise"},{"cat":"BI","code":"FB207600M","desc":"DARK FANTASY BOURBON 450G RS142_FB207600M","batch":"B05211225","mrp":142.0,"mfg":"21-Dec-2025","exp":"14-Sep-2026","open":222,"sold":126,"close":96,"dmg":0,"ret":0,"disc":0.0,"notes":"Slow moving"},{"cat":"BI","code":"FB213111D","desc":"DREAM CREAM STRBYVANILLA 45G_FB213111D","batch":"B11050325","mrp":10.0,"mfg":"05-Mar-2025","exp":"22-Jul-2026","open":697,"sold":266,"close":431,"dmg":0,"ret":0,"disc":2.0,"notes":""},{"cat":"BI","code":"FB218111","desc":"DREAM CREAM COOKIES N CREME 51G_FB218111","batch":"B11260724_SA12109034","mrp":10.0,"mfg":"06-Nov-2025","exp":"31-Jul-2026","open":234,"sold":101,"close":133,"dmg":0,"ret":0,"disc":0.0,"notes":""},{"cat":"BI","code":"FB220100T","desc":"BNC DAY N NIGHT CHOCOVAN 24.8+3.2G_FB220100T","batch":"B14240226","mrp":4.5,"mfg":"24-Feb-2026","exp":"20-Nov-2026","open":736,"sold":441,"close":293,"dmg":2,"ret":0,"disc":1.0,"notes":"Fast moving"},{"cat":"BI","code":"FB303249T","desc":"BNC CREAM ORANGE 49.6+6.4GSF_FB303249T","batch":"B14100326","mrp":9.0,"mfg":"10-Mar-2026","exp":"28-Nov-2026","open":235,"sold":133,"close":102,"dmg":1,"ret":1,"disc":2.0,"notes":""},{"cat":"BI","code":"FB303249T","desc":"BNC CREAM ORANGE 49.6+6.4GSF_FB303249T","batch":"B14060326-1-21450795","mrp":9.0,"mfg":"31-Dec-2025","exp":"26-Sep-2026","open":953,"sold":354,"close":602,"dmg":0,"ret":3,"disc":0.0,"notes":"Seasonal demand"},{"cat":"BI","code":"FB304149T","desc":"BNC CREAM PINEAPPLE ZING 24.8+3.2G_FB304149T","batch":"B36230226","mrp":4.5,"mfg":"23-Feb-2026","exp":"01-Dec-2026","open":667,"sold":166,"close":503,"dmg":0,"ret":2,"disc":0.0,"notes":""},{"cat":"BI","code":"FB4513010T","desc":"SF MOMS MAGIC SHINESBUTTER 44G_FB4513010T","batch":"B11220226","mrp":9.0,"mfg":"22-Feb-2026","exp":"07-Nov-2026","open":209,"sold":98,"close":111,"dmg":0,"ret":0,"disc":1.0,"notes":"STOCKOUT RISK"},{"cat":"BI","code":"FB4513010T","desc":"SF MOMS MAGIC SHINESBUTTER 44G_FB4513010T","batch":"B11220226-1-21450795","mrp":9.0,"mfg":"27-Sep-2025","exp":"15-Jun-2026","open":803,"sold":334,"close":469,"dmg":0,"ret":0,"disc":0.0,"notes":""},{"cat":"BI","code":"FB4513035","desc":"SF MOMS MAGIC SHINESBUTTER 128G_FB4513035","batch":"B11230825","mrp":35.0,"mfg":"23-Aug-2025","exp":"25-May-2026","open":533,"sold":274,"close":259,"dmg":0,"ret":0,"disc":0.0,"notes":"Near expiry - prioritise"},{"cat":"BI","code":"FB601120T","desc":"SUNFEAST GLUCOSE BISCUITS 17.5G_FB601120T","batch":"B14160326-1-01152146","mrp":1.8,"mfg":"07-Nov-2025","exp":"25-Jul-2026","open":859,"sold":275,"close":584,"dmg":0,"ret":0,"disc":0.0,"notes":""},{"cat":"BI","code":"FB601620TB","desc":"SUNFEAST GLUCOSE BISCUTTS 100G_FB601620TB","batch":"B14160326","mrp":10.0,"mfg":"16-Mar-2026","exp":"26-Dec-2026","open":807,"sold":445,"close":362,"dmg":0,"ret":0,"disc":0.0,"notes":"Near expiry - prioritise"},{"cat":"BI","code":"FB601820T","desc":"SUNFEAST GLUCOSE BISCUITS 256G_FB601820T","batch":"B14140326","mrp":30.0,"mfg":"14-Mar-2026","exp":"28-Nov-2026","open":142,"sold":36,"close":105,"dmg":1,"ret":0,"disc":0.0,"notes":""},{"cat":"BI","code":"FB701132TC","desc":"SUNFEAST MARIE LGT ACTIVE 37G_FB701132TC","batch":"B08280226","mrp":5.0,"mfg":"28-Feb-2026","exp":"16-Nov-2026","open":798,"sold":179,"close":619,"dmg":0,"ret":0,"disc":5.0,"notes":"Slow moving"},{"cat":"BI","code":"FB701252TB","desc":"SUNFEAST MARIE LGT ACTIVE 71.7G_FB701252TB","batch":"B21120326","mrp":10.0,"mfg":"12-Mar-2026","exp":"15-Dec-2026","open":258,"sold":145,"close":113,"dmg":0,"ret":0,"disc":0.0,"notes":"Near expiry - prioritise"},{"cat":"BI","code":"FB701350TA","desc":"SUNFEAST MARIE LGT ACTIVE 162G_FB701350TA","batch":"B21060326","mrp":18.0,"mfg":"06-Mar-2026","exp":"16-Nov-2026","open":283,"sold":132,"close":153,"dmg":0,"ret":2,"disc":1.0,"notes":""},{"cat":"BI","code":"FB701431MA","desc":"SUNFEAST MARIE LGT ACTIVE 215G_FB701431MA","batch":"B36190226-2-071506","mrp":30.0,"mfg":"30-Dec-2025","exp":"06-Oct-2026","open":818,"sold":126,"close":692,"dmg":1,"ret":1,"disc":1.0,"notes":""},{"cat":"BI","code":"FB701551M","desc":"SUNFEAST MARIE LGT ACTIVE 243G_FB701551M","batch":"B17180226","mrp":40.0,"mfg":"18-Feb-2026","exp":"26-Nov-2026","open":571,"sold":156,"close":416,"dmg":0,"ret":1,"disc":1.0,"notes":""},{"cat":"BI","code":"FB701901M","desc":"SUNFEAST MARIE LGT ACTIVE 956G_FB701901M","batch":"B13090326","mrp":150.0,"mfg":"09-Mar-2026","exp":"10-Dec-2026","open":297,"sold":88,"close":209,"dmg":0,"ret":0,"disc":1.5,"notes":""},{"cat":"BI","code":"FB701901M","desc":"SUNFEAST MARIE LGT ACTIVE 956G_FB701901M","batch":"B13090326-2-001506","mrp":150.0,"mfg":"04-Jul-2025","exp":"28-Mar-2026","open":795,"sold":469,"close":328,"dmg":0,"ret":2,"disc":0.0,"notes":"Near expiry - prioritise"},{"cat":"BI","code":"FBIMMCA136GT","desc":"SF MOMS MAGICCASW&ALDGRN 88+48GGT_FBIMMCA136GT","batch":"B17180326","mrp":20.0,"mfg":"18-Mar-2026","exp":"26-Dec-2026","open":367,"sold":69,"close":296,"dmg":2,"ret":0,"disc":0.0,"notes":"Slow moving"},{"cat":"CF","code":"FC4063TM","desc":"CANDYMAN TADKA ASSORTED RS1_FC4063TM","batch":"AJR280226","mrp":187.0,"mfg":"28-Feb-2026","exp":"21-Feb-2027","open":226,"sold":104,"close":122,"dmg":0,"ret":0,"disc":0.0,"notes":"Near expiry - prioritise"},{"cat":"CF","code":"FC4249TM","desc":"CM FRUITEE FUN 240G PB_FC4249TM","batch":"LHA050226","mrp":46.0,"mfg":"05-Feb-2026","exp":"13-Feb-2027","open":345,"sold":67,"close":278,"dmg":0,"ret":0,"disc":1.0,"notes":""},{"cat":"CF","code":"FC4250TM","desc":"CM FRUITEE FILLS 350G PB_FC4250TM","batch":"MHF191225","mrp":93.0,"mfg":"19-Dec-2025","exp":"12-Dec-2026","open":85,"sold":48,"close":36,"dmg":1,"ret":0,"disc":0.0,"notes":"STOCKOUT RISK"},{"cat":"CF","code":"FC4253TM","desc":"CM FRUITEE FUN 840G PJ_FC4253TM","batch":"MHA250226","mrp":164.0,"mfg":"25-Feb-2026","exp":"05-Mar-2027","open":203,"sold":71,"close":132,"dmg":0,"ret":0,"disc":1.5,"notes":"Fast moving"},{"cat":"CF","code":"FC4259TM","desc":"CM FRUITEE FUN 2976G+144G JJ_FC4259TM","batch":"LHA020226-1-07150849","mrp":581.0,"mfg":"15-Jan-2026","exp":"01-Jan-2027","open":265,"sold":114,"close":151,"dmg":0,"ret":0,"disc":0.0,"notes":"Slow moving"},{"cat":"CF","code":"FC4450","desc":"SUNFEAST FANTASTIKMAXECLAIRS910GPJ_FC4450","batch":"JEX220825-1-22001531","mrp":350.0,"mfg":"18-Oct-2025","exp":"10-Oct-2026","open":330,"sold":170,"close":160,"dmg":0,"ret":0,"disc":2.0,"notes":"Low stock"},{"cat":"CF","code":"FC4501TM","desc":"CM FRUITEE FUN 3IN1 CC 660G PJ_FC4501TM","batch":"LWM080226","mrp":187.0,"mfg":"08-Feb-2026","exp":"02-Feb-2027","open":276,"sold":120,"close":156,"dmg":0,"ret":0,"disc":0.0,"notes":"Seasonal demand"},{"cat":"CF","code":"FC4502T","desc":"CANDYMAN FRUITEEFUNSOFTCHEWS11.75G_FC4502T","batch":"LWF290126","mrp":5.0,"mfg":"29-Jan-2026","exp":"11-Jan-2027","open":195,"sold":69,"close":126,"dmg":0,"ret":0,"disc":1.0,"notes":"Seasonal demand"},{"cat":"CF","code":"FC4652TM","desc":"2 MINTOFRESH AND 1 PAANJARFREE TP_FC4652TM","batch":"MHX020226","mrp":430.0,"mfg":"02-Feb-2026","exp":"22-Jan-2027","open":165,"sold":83,"close":82,"dmg":0,"ret":0,"disc":0.0,"notes":"Slow moving"},{"cat":"CF","code":"FC4653","desc":"MINTO FRESH EUCA 350G PB_FC4653","batch":"MHM130925","mrp":100.0,"mfg":"13-Sep-2025","exp":"20-Sep-2026","open":87,"sold":28,"close":58,"dmg":1,"ret":0,"disc":5.0,"notes":"Low stock"},{"cat":"CF","code":"FC4676W","desc":"SUNFEAST FANTASTIK 360G (40 ST) PR_FC4676W","batch":"JSC040226-2-230010","mrp":178.0,"mfg":"29-Aug-2025","exp":"16-Aug-2026","open":125,"sold":53,"close":72,"dmg":0,"ret":0,"disc":0.0,"notes":"New batch arrived"},{"cat":"CF","code":"FC4812TM","desc":"CM CREME LACTO 851G PJ_FC4812TM","batch":"QHJ110226","mrp":215.0,"mfg":"11-Feb-2026","exp":"04-Feb-2027","open":162,"sold":30,"close":130,"dmg":2,"ret":0,"disc":0.0,"notes":"Fast moving"},{"cat":"CF","code":"FC4834","desc":"CM TOFFICHOO STRAWBERRY RS1 350GPB_FC4834","batch":"LTW020825","mrp":100.0,"mfg":"02-Aug-2025","exp":"20-Jul-2026","open":112,"sold":36,"close":76,"dmg":0,"ret":0,"disc":2.0,"notes":"New batch arrived"},{"cat":"CF","code":"FC4930B","desc":"MINTO GOL RE1 ASSORTED 700G PJ_FC4930B","batch":"LWA090624_SA12109034","mrp":200.0,"mfg":"07-Aug-2025","exp":"06-Aug-2026","open":308,"sold":96,"close":211,"dmg":1,"ret":0,"disc":0.0,"notes":"STOCKOUT RISK"},{"cat":"CF","code":"FC4930TM","desc":"MINTO GOL RE1 ASSORTED 805G PJ_FC4930TM","batch":"LWA160126","mrp":215.0,"mfg":"16-Jan-2026","exp":"23-Jan-2027","open":293,"sold":95,"close":198,"dmg":0,"ret":0,"disc":1.5,"notes":"New batch arrived"},{"cat":"CF","code":"FR4252","desc":"CANDYMAN FRUITEE FUN 340 PB FREE_FR4252","batch":"LHF080825-1-02012381","mrp":0.01,"mfg":"28-Jun-2025","exp":"23-Jun-2026","open":370,"sold":81,"close":289,"dmg":0,"ret":0,"disc":1.0,"notes":""},{"cat":"CF","code":"FR4930B","desc":"MINTO GOL RE1 PJ ORANGE 100 FR_FR4930B","batch":"LWO221223_SA12109034","mrp":0.01,"mfg":"01-Oct-2025","exp":"21-Sep-2026","open":326,"sold":45,"close":281,"dmg":0,"ret":0,"disc":0.0,"notes":"STOCKOUT RISK"},{"cat":"CH","code":"FCH51100A","desc":"FANTASTIK CHOCO BAR XL RS05_FCH51100A","batch":"DFAL141122_SA1210903","mrp":5.0,"mfg":"14-Nov-2022","exp":"14-Feb-2026","open":124,"sold":32,"close":92,"dmg":0,"ret":0,"disc":5.0,"notes":"Near expiry - prioritise"},{"cat":"CH","code":"FCH51109CP","desc":"SF FANTASTIK CH ALMOND RS10 PROMO_FCH51109CP","batch":"KA45","mrp":10.0,"mfg":"03-Sep-2025","exp":"13-Jun-2026","open":25,"sold":13,"close":12,"dmg":0,"ret":0,"disc":0.0,"notes":""},{"cat":"DT","code":"PENDO0180","desc":"ENGAGE RUSH DEO 150ML-NC_PENDO0180","batch":"T00020524_SA12109034","mrp":180.0,"mfg":"20-Oct-2025","exp":"13-Oct-2028","open":59,"sold":31,"close":26,"dmg":2,"ret":0,"disc":1.0,"notes":"Low stock"},{"cat":"DT","code":"PENDO0265","desc":"ENGAGE SPORT FRESH HIM DEO 165ML_PENDO0265","batch":"17478_SB210903430","mrp":205.0,"mfg":"29-Nov-2025","exp":"06-Nov-2028","open":65,"sold":22,"close":43,"dmg":0,"ret":0,"disc":5.0,"notes":"STOCKOUT RISK"},{"cat":"DT","code":"PENDO0287","desc":"ENGAGE INTRIGUE FOR HIM DEO 150ML_PENDO0287","batch":"17479_SB210903430","mrp":190.0,"mfg":"27-Dec-2025","exp":"22-Dec-2028","open":69,"sold":38,"close":29,"dmg":2,"ret":0,"disc":5.0,"notes":"Slow moving"},{"cat":"DT","code":"PENDO0287","desc":"ENGAGE INTRIGUE FOR HIM DEO 150ML_PENDO0287","batch":"17483_SB210903430","mrp":195.0,"mfg":"08-Mar-2026","exp":"07-Feb-2029","open":64,"sold":10,"close":54,"dmg":0,"ret":0,"disc":5.0,"notes":""},{"cat":"DT","code":"PENDO0289","desc":"ENGAGE SPIRIT FOR HIM DEO 150ML_PENDO0289","batch":"17489_SB210903430","mrp":190.0,"mfg":"03-Dec-2025","exp":"16-Nov-2028","open":51,"sold":13,"close":37,"dmg":1,"ret":0,"disc":5.0,"notes":""},{"cat":"DT","code":"PENDO0312","desc":"ENGAGE BLUSH DEO 150ML-NC_PENDO0312","batch":"T00251125","mrp":220.0,"mfg":"25-Nov-2025","exp":"20-Nov-2028","open":20,"sold":6,"close":14,"dmg":0,"ret":0,"disc":2.0,"notes":""},{"cat":"DT","code":"PENDO0313","desc":"ENGAGE SPELL DEO 150ML-NC_PENDO0313","batch":"T00040625-1-21161336","mrp":220.0,"mfg":"14-Feb-2026","exp":"07-Feb-2029","open":15,"sold":7,"close":7,"dmg":1,"ret":0,"disc":0.0,"notes":"Slow moving"},{"cat":"DT","code":"PENDO0314","desc":"ENGAGE TEASE DEO 150ML-NC_PENDO0314","batch":"X00140925","mrp":220.0,"mfg":"14-Sep-2025","exp":"18-Aug-2028","open":40,"sold":6,"close":34,"dmg":0,"ret":0,"disc":1.0,"notes":"Low stock"},{"cat":"HW","code":"PFDHW0029","desc":"FIAMA HAND WASH HAPPY 400ML-NG_PFDHW0029","batch":"H00100322_SA12109034","mrp":150.0,"mfg":"10-Nov-2025","exp":"03-Nov-2028","open":62,"sold":11,"close":51,"dmg":0,"ret":0,"disc":0.0,"notes":"New batch arrived"},{"cat":"HW","code":"PFDHW0030","desc":"FIAMA HAND WASH FRESH 400ML-NG_PFDHW0030","batch":"H00150322_SA12109034","mrp":150.0,"mfg":"28-Dec-2025","exp":"27-Dec-2028","open":54,"sold":8,"close":46,"dmg":0,"ret":0,"disc":5.0,"notes":"Near expiry - prioritise"},{"cat":"HW","code":"PFDHW0031","desc":"FIAMA HAND WASH RELAX 400ML-NG_PFDHW0031","batch":"H00010422_SA12109034","mrp":160.0,"mfg":"10-Dec-2025","exp":"11-Nov-2028","open":90,"sold":40,"close":50,"dmg":0,"ret":0,"disc":1.5,"notes":"Seasonal demand"},{"cat":"HW","code":"PFDHW0037","desc":"FIAMA HAND WASH MV CFC 220ML_PFDHW0037","batch":"H00080622_SA12109034","mrp":99.0,"mfg":"19-Jan-2026","exp":"13-Jan-2029","open":87,"sold":42,"close":45,"dmg":0,"ret":0,"disc":2.0,"notes":""},{"cat":"JU","code":"FDB300801NG","desc":"SF SMOOTHIE MANGO W CHUNKS 160ML_FDB300801NG","batch":"KKMR10B26-1-00152033","mrp":40.0,"mfg":"05-Jul-2025","exp":"06-Jan-2026","open":117,"sold":12,"close":105,"dmg":0,"ret":0,"disc":5.0,"notes":"Near expiry - prioritise"},{"cat":"JU","code":"FDB308160G","desc":"SF SMOOTHIE BANANA&OATS NAS 160ML_FDB308160G","batch":"KKBO30A26-1-05001927","mrp":45.0,"mfg":"17-Sep-2025","exp":"21-Mar-2026","open":147,"sold":66,"close":81,"dmg":0,"ret":0,"disc":1.5,"notes":"Near expiry - prioritise"},{"cat":"JU","code":"FJ0206123AKP","desc":"BN RS.10 SHIN CHAN MANGO KP 123ML_FJ0206123AKP","batch":"B5MS230226","mrp":10.0,"mfg":"23-Feb-2026","exp":"26-Aug-2026","open":167,"sold":81,"close":86,"dmg":0,"ret":0,"disc":1.5,"notes":""},{"cat":"JU","code":"FJ0207123AKP","desc":"BN RS.10 SHINCHANMIXEDFRUITKP123ML_FJ0207123AKP","batch":"B5XS220226-1-0500192","mrp":10.0,"mfg":"22-Feb-2026","exp":"02-Sep-2026","open":92,"sold":47,"close":46,"dmg":0,"ret":1,"disc":1.0,"notes":"New batch arrived"},{"cat":"JU","code":"FJUBM181I","desc":"AASHIRVAAD BADAMMILK181ML_FJUBM181I","batch":"KABD27B26","mrp":30.0,"mfg":"27-Jul-2025","exp":"26-Jan-2026","open":186,"sold":80,"close":106,"dmg":0,"ret":0,"disc":2.0,"notes":"Near expiry - prioritise"},{"cat":"JU","code":"FJUBN125N","desc":"BNATURAL GUAVA 125ML_FJUBN125N","batch":"B4GS110326","mrp":10.0,"mfg":"11-Mar-2026","exp":"28-Aug-2026","open":154,"sold":31,"close":123,"dmg":0,"ret":0,"disc":1.5,"notes":"Fast moving"},{"cat":"JU","code":"FJUCM150I","desc":"DF CHOCOLATE MILKSHAKE 150ML_FJUCM150I","batch":"KHDC25B26-1-21451455","mrp":30.0,"mfg":"16-Mar-2026","exp":"13-Sep-2026","open":78,"sold":11,"close":67,"dmg":0,"ret":0,"disc":1.0,"notes":"STOCKOUT RISK"},{"cat":"JU","code":"FJUVM150I","desc":"DF VANILLA MILK SHAKE 150ML_FJUVM150I","batch":"KHDV23B26","mrp":30.0,"mfg":"21-Jul-2025","exp":"22-Jan-2026","open":155,"sold":50,"close":105,"dmg":0,"ret":0,"disc":5.0,"notes":"Near expiry - prioritise"},{"cat":"MT","code":"21123","desc":"AIM YELLOW WM 25S_21123","batch":"0124BI_SA1210903430","mrp":10.0,"mfg":"17-Nov-2025","exp":"01-Nov-2027","open":219,"sold":85,"close":134,"dmg":0,"ret":0,"disc":5.0,"notes":"STOCKOUT RISK"},{"cat":"MT","code":"21132","desc":"CHEETAFTCB (WM) 25S_21132","batch":"0226PR-1-011521460","mrp":10.0,"mfg":"03-Oct-2025","exp":"19-Sep-2027","open":229,"sold":74,"close":155,"dmg":0,"ret":0,"disc":1.0,"notes":""},{"cat":"MT","code":"21133","desc":"HOMELITES RS1 25S_21133","batch":"0226PR","mrp":10.0,"mfg":"19-Jan-2026","exp":"17-Jan-2028","open":187,"sold":107,"close":80,"dmg":0,"ret":0,"disc":0.0,"notes":""},{"cat":"ND","code":"FN1205TG","desc":"YIPPEE MAGICMASALA NOODLES 25.1G_FN1205TG","batch":"D23MAR26","mrp":5.0,"mfg":"26-Jun-2025","exp":"25-Jun-2026","open":369,"sold":217,"close":152,"dmg":0,"ret":0,"disc":2.0,"notes":""},{"cat":"ND","code":"FN1212TGB","desc":"YIPPEE MAGIC MASALA NOODLES51.2GLP_FN1212TGB","batch":"A28FEB26","mrp":10.0,"mfg":"18-Oct-2025","exp":"28-Sep-2026","open":209,"sold":49,"close":158,"dmg":2,"ret":0,"disc":0.0,"notes":"Seasonal demand"},{"cat":"ND","code":"FN1215TG","desc":"YIPPEE MAGICMSLNODLES72.6GSPRINKPR_FN1215TG","batch":"D16DEC25","mrp":15.0,"mfg":"13-Jul-2025","exp":"26-Jun-2026","open":92,"sold":35,"close":57,"dmg":0,"ret":0,"disc":0.0,"notes":""},{"cat":"ND","code":"FN1230TG","desc":"YIPPEE MAGIC MASALA NOODLES 145.2G_FN1230TG","batch":"D06FEB26-1-054514000","mrp":30.0,"mfg":"12-Nov-2025","exp":"22-Nov-2026","open":569,"sold":89,"close":480,"dmg":0,"ret":0,"disc":0.0,"notes":""},{"cat":"ND","code":"FN1260TG","desc":"YIPPEE MAGIC MASALA NOODLES 290.4G_FN1260TG","batch":"D03FEB26","mrp":60.0,"mfg":"04-Jan-2026","exp":"09-Jan-2027","open":391,"sold":55,"close":336,"dmg":0,"ret":0,"disc":5.0,"notes":"Slow moving"},{"cat":"SA","code":"FA020060ZA","desc":"AASHIRVAAD CRYSTAL SALT 1KG_FA020060ZA","batch":"CCC126","mrp":22.0,"mfg":"26-Nov-2025","exp":"19-Nov-2028","open":367,"sold":106,"close":260,"dmg":1,"ret":0,"disc":5.0,"notes":""},{"cat":"SA","code":"FA020091A","desc":"AASHIVD SALT 1KG(25+1KG OUTER)_FA020091A","batch":"AA26B1-2-170007","mrp":30.0,"mfg":"19-Feb-2026","exp":"07-Feb-2029","open":478,"sold":71,"close":407,"dmg":0,"ret":0,"disc":1.5,"notes":"Seasonal demand"},{"cat":"SX","code":"FXC140010S","desc":"BINGO! CHIPS RS.10 BUTTER GARLIC_FXC140010S","batch":"G12FEB26","mrp":10.0,"mfg":"08-Feb-2026","exp":"28-Jul-2026","open":325,"sold":60,"close":265,"dmg":0,"ret":0,"disc":0.0,"notes":"STOCKOUT RISK"},{"cat":"SX","code":"FXC15030S","desc":"BINGO! HASHTAG CHIPS RS.30 MASALA_FXC15030S","batch":"G18JAN26","mrp":30.0,"mfg":"24-Jul-2025","exp":"14-Jan-2026","open":113,"sold":24,"close":89,"dmg":0,"ret":0,"disc":0.0,"notes":"Near expiry - prioritise"},{"cat":"SX","code":"FXC170005S","desc":"BINGO! CHIPS RS.5 HNS KOREAN STYLE_FXC170005S","batch":"Z20FEB26","mrp":5.0,"mfg":"13-Feb-2026","exp":"18-Aug-2026","open":319,"sold":179,"close":140,"dmg":0,"ret":0,"disc":1.0,"notes":"Near expiry - prioritise"},{"cat":"SX","code":"FXC20020SA","desc":"BINGO! CHIPS RS.20 CRM&ON_FXC20020SA","batch":"G25DEC25","mrp":20.0,"mfg":"22-Jan-2026","exp":"23-Jul-2026","open":310,"sold":131,"close":178,"dmg":1,"ret":0,"disc":0.0,"notes":""},{"cat":"SX","code":"FXM10052TA","desc":"MAD ANGLES RS.50 ACHAARI_FXM10052TA","batch":"G07JAN26","mrp":50.0,"mfg":"27-Dec-2025","exp":"05-Jul-2026","open":394,"sold":156,"close":239,"dmg":0,"ret":1,"disc":0.0,"notes":""},{"cat":"TS","code":"PFDSO0523","desc":"FIAMA GBB GS&P 125G_PFDSO0523","batch":"H00030423_SN22109034","mrp":95.0,"mfg":"25-Jul-2025","exp":"22-Jul-2027","open":97,"sold":43,"close":53,"dmg":1,"ret":0,"disc":0.0,"notes":"Low stock"},{"cat":"TS","code":"PFDSO0537","desc":"FIAMA GBB GS&P 125GX3+1_PFDSO0537","batch":"HA0010423_SN12109034","mrp":275.0,"mfg":"08-Feb-2026","exp":"02-Feb-2028","open":30,"sold":16,"close":14,"dmg":0,"ret":0,"disc":0.0,"notes":""},{"cat":"TS","code":"PFDSO0542","desc":"FIAMA GBB GS&P 75G_PFDSO0542","batch":"900680224","mrp":40.0,"mfg":"24-Nov-2025","exp":"29-Nov-2027","open":192,"sold":99,"close":95,"dmg":0,"ret":2,"disc":1.5,"notes":"Slow moving"},{"cat":"TS","code":"PSVSO0194","desc":"SAVLON GLYCERIN SOAP 45G_PSVSO0194","batch":"900201024","mrp":10.0,"mfg":"20-Oct-2024","exp":"26-Sep-2026","open":64,"sold":21,"close":44,"dmg":0,"ret":1,"disc":0.0,"notes":"Slow moving"},{"cat":"TS","code":"PSVSO0197","desc":"SAVLON GLYCERIN SOAP 75G GT_PSVSO0197","batch":"900040825","mrp":32.0,"mfg":"04-Aug-2025","exp":"23-Jul-2027","open":182,"sold":92,"close":88,"dmg":2,"ret":0,"disc":5.0,"notes":""},{"cat":"TS","code":"PSVSO0198","desc":"SAVLON GLYCERIN SOAP 75GX3+1_PSVSO0198","batch":"900480725","mrp":111.0,"mfg":"08-Oct-2025","exp":"04-Oct-2027","open":46,"sold":24,"close":22,"dmg":0,"ret":0,"disc":1.5,"notes":"Seasonal demand"},{"cat":"TS","code":"PVVSO0759","desc":"VIVEL COOL MINT 48G (H)_PVVSO0759","batch":"900890919_SA12109034","mrp":10.0,"mfg":"28-Aug-2025","exp":"29-Aug-2027","open":160,"sold":18,"close":142,"dmg":0,"ret":0,"disc":0.0,"notes":"New batch arrived"},{"cat":"TS","code":"PVVSO0818","desc":"VIVEL LOTUSOIL 100GX3+1(NEW PRICE)_PVVSO0818","batch":"18501_SB210903430","mrp":72.0,"mfg":"27-Aug-2025","exp":"29-Aug-2027","open":151,"sold":77,"close":75,"dmg":0,"ret":1,"disc":0.0,"notes":"Near expiry - prioritise"},{"cat":"TS","code":"PVVSO1069","desc":"VIVEL LOTUS OIL 100GX4+1_PVVSO1069","batch":"H00280724_SA12109034","mrp":100.0,"mfg":"22-Feb-2026","exp":"03-Feb-2028","open":152,"sold":42,"close":110,"dmg":0,"ret":0,"disc":0.0,"notes":""}]</script>
+<script>
+/* ============ data model ============ */
+let RAW = JSON.parse(document.getElementById('DATA').textContent);
+const CATNAMES={AG:'Agarbatti',AT:'Atta',BC:'Vermicelli',BI:'Biscuits',CF:'Confectionery',CH:'Choco Bars',DT:'Deodorants',HW:'Hand Wash',JU:'Beverages',MT:'Matches',ND:'Noodles',SA:'Salt',SX:'Snacks',TS:'Soaps'};
+const MONTHS={Jan:0,Feb:1,Mar:2,Apr:3,May:4,Jun:5,Jul:6,Aug:7,Sep:8,Oct:9,Nov:10,Dec:11};
+const pd=s=>{const p=String(s).split('-');const d=+p[0],m=MONTHS[p[1]]??0,y=+p[2]||2026;const dt=new Date(y,m,d);return isNaN(dt)?new Date():dt};
+const DAY=86400000, TODAY=new Date();
+const fmtN=n=>Math.round(n).toLocaleString('en-IN');
+const fmtINR=n=>'₹'+(n>=1e5?(n/1e5).toFixed(2)+'L':fmtN(n));
+function reprocess(){RAW.forEach(r=>{r.expD=pd(r.exp);r.mfgD=pd(r.mfg);r.dte=Math.round((r.expD-TODAY)/DAY);r.shelf=Math.max(1,Math.round((r.expD-r.mfgD)/DAY))})}
+reprocess();
+const score=r=>{const t=Math.max(0,Math.min(1,1-r.dte/r.shelf));const v=r.open>0?1-Math.min(1,r.sold/r.open):.5;const q=Math.min(1,r.close/300);return Math.round((0.65*t+0.20*v+0.15*q)*100)};
+const reband=()=>RAW.forEach(r=>{r.score=score(r);r.band=r.score>=60?'High':r.score>=35?'Medium':'Low'});
+reband();
+const shortName=r=>(r.desc||r.code).split('_')[0].replace(/\s+/g,' ').trim();
+
+/* ============ navigation ============ */
+const NAV=[
+  ['dashboard','Dashboard','<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>'],
+  ['rfid','RFID Live Scan','<circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 000 8.4M16.2 7.8a6 6 0 010 8.4M4.9 4.9a10 10 0 000 14.2M19.1 4.9a10 10 0 010 14.2"/>'],
+  ['inventory','Inventory','<path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/>'],
+  ['manage','Manage Stock','<path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4 12.5-12.5z"/>'],
+  ['analytics','Analytics','<path d="M3 21h18M7 17V9M12 17V5M17 17v-6"/>'],
+  ['forecast','AI Forecast','<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>'],
+  ['alerts','Smart Alerts','<path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/>'],
+  ['expiry','Expiry Alerts','<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/><path d="M5 3L3 5M19 3l2 2"/>'],
+  ['warehouse','Warehouse','<path d="M3 21h18M5 21V7l7-4 7 4v14M9 9h6M9 13h6M9 17h6"/>'],
+  ['reports','Reports','<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>'],
+  ['history','Stock History','<path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/>'],
+  ['settings','Settings','<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1-1.6 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.6-1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3h0a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5h0a1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9v0a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>']
+];
+const navBox=document.getElementById('nav');
+NAV.forEach(([id,label,icon])=>{
+  const b=document.createElement('button');
+  b.className='nav-item'+(id==='dashboard'?' active':'');
+  b.innerHTML=`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${icon}</svg>${label}`;
+  b.onclick=()=>go(id);
+  b.dataset.id=id;
+  navBox.appendChild(b);
+});
+function go(id){
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.toggle('active',n.dataset.id===id));
+  document.querySelectorAll('.content').forEach(c=>c.classList.toggle('show',c.id==='view-'+id));
+  document.getElementById('sidebar').classList.remove('open');
+  if(id==='analytics')setTimeout(()=>{catChart.resize();riskChart.resize()},50);
+  if(id==='forecast')setTimeout(()=>fcChart.resize(),50);
+  if(id==='dashboard')setTimeout(()=>{forecastChart.resize();healthChart.resize()},50);
+  if(id==='history')loadHistory();
+  if(id==='manage')renderManage();
+}
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
+document.getElementById('burger').onclick=()=>document.getElementById('sidebar').classList.toggle('open');
+
+/* ============ KPIs ============ */
+let scansToday=2847, outToday=0, inToday=0, scansThisMin=0, scansMinDisplay=42;
+function setT(id,v){const el=document.getElementById(id);if(el&&el.textContent!==String(v)){el.textContent=v;el.classList.remove('bump');void el.offsetWidth;el.classList.add('bump')}}
+function kpis(){
+  const units=RAW.reduce((a,r)=>a+r.close,0);
+  const val=RAW.reduce((a,r)=>a+r.close*r.mrp,0);
+  const low=RAW.filter(r=>/stockout|low stock/i.test(r.notes)).length;
+  setT('kUnits',fmtN(units));
+  setT('kScans',fmtN(scansToday)); setT('mToday',fmtN(scansToday));
+  setT('kLow',low);
+  setT('kValue',fmtINR(val));
+  setT('kCats',new Set(RAW.map(r=>r.cat)).size);
+  const ne=RAW.filter(r=>r.dte<=180);setT('kExp',ne.length);const dE=document.getElementById('dExp');if(dE)dE.textContent=fmtINR(ne.reduce((a,r)=>a+r.close*r.mrp,0));
+  setT('mScansMin',scansMinDisplay);
+  setT('r1',scansMinDisplay); setT('r2',fmtN(outToday)); setT('r3',fmtN(inToday));
+}
+setInterval(()=>{scansMinDisplay=Math.max(12,Math.round(scansThisMin*60/15+30+Math.random()*14));scansThisMin=0;kpis()},15000);
+
+/* ============ charts ============ */
+Chart.defaults.font.family="'Inter',sans-serif";
+Chart.defaults.font.size=12;
+Chart.defaults.color='#6B7280';
+
+/* demand forecast (weekly actual + projection) */
+const totSold=RAW.reduce((a,r)=>a+r.sold,0);
+const wk=[.84,.92,.88,1.02,.97,1.08];
+const actual=wk.map(f=>Math.round(totSold/6*f));
+const fc=[null,null,null,null,null,actual[5]];
+[1.04,1.09,1.06,1.12].forEach((f,i)=>fc.push(Math.round(actual[5]*f)));
+const labels=['W-5','W-4','W-3','W-2','W-1','Now','W+1','W+2','W+3','W+4'];
+const forecastChart=new Chart(document.getElementById('forecastChart'),{
+  type:'line',
+  data:{labels,datasets:[
+    {label:'Actual',data:[...actual,null,null,null,null],borderColor:'#6366F1',backgroundColor:'rgba(99,102,241,.08)',fill:true,tension:.4,pointRadius:3.5,pointBackgroundColor:'#6366F1',borderWidth:2.5},
+    {label:'AI Forecast',data:fc,borderColor:'#A855F7',borderDash:[6,5],tension:.4,pointRadius:3.5,pointBackgroundColor:'#A855F7',borderWidth:2.5,fill:false}]},
+  options:{maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>' '+fmtN(c.raw)+' units'}}},
+    scales:{x:{grid:{display:false}},y:{grid:{color:'#F1F3F7'},border:{display:false},ticks:{callback:v=>fmtN(v)}}}}});
+
+/* inventory health donut */
+function healthData(){
+  let h=0,l=0,ne=0,ov=0;
+  RAW.forEach(r=>{
+    if(r.dte<=180)ne++;
+    else if(/stockout|low stock/i.test(r.notes))l++;
+    else if(r.close>350)ov++;
+    else h++;
+  });
+  const t=RAW.length;
+  return [Math.round(h/t*100),Math.round(l/t*100),Math.round(ne/t*100),Math.round(ov/t*100)];
+}
+const HD=healthData();
+const healthChart=new Chart(document.getElementById('healthChart'),{
+  type:'doughnut',
+  data:{labels:['Healthy Stock','Low Stock','Near Expiry','Overstocked'],
+    datasets:[{data:HD,backgroundColor:['#10B981','#F59E0B','#EF4444','#6366F1'],borderColor:'#fff',borderWidth:4,hoverOffset:8}]},
+  options:{maintainAspectRatio:false,cutout:'66%',plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>' '+c.raw+'%'}}}},
+  plugins:[{id:'ctr',afterDraw(ch){const m=ch.getDatasetMeta(0).data[0];if(!m)return;const{ctx}=ch;
+    ctx.save();ctx.textAlign='center';ctx.font="800 26px Inter";ctx.fillStyle='#111827';ctx.fillText(RAW.length,m.x,m.y-2);
+    ctx.font="600 11px Inter";ctx.fillStyle='#9CA3AF';ctx.fillText('BATCHES',m.x,m.y+16);ctx.restore()}}]});
+document.getElementById('healthLegend').innerHTML=
+  [['#10B981','Healthy Stock',HD[0]],['#F59E0B','Low Stock',HD[1]],['#EF4444','Near Expiry',HD[2]],['#6366F1','Overstocked',HD[3]]]
+  .map(([c,l,v])=>`<div><span><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${c};margin-right:8px"></i>${l}</span><b>${v}%</b></div>`).join('');
+
+/* analytics charts */
+const byCat={};RAW.forEach(r=>byCat[r.cat]=(byCat[r.cat]||0)+r.close*r.mrp);
+const catSorted=Object.entries(byCat).sort((a,b)=>b[1]-a[1]);
+const catChart=new Chart(document.getElementById('catChart'),{type:'bar',
+  data:{labels:catSorted.map(c=>CATNAMES[c[0]]||c[0]),datasets:[{data:catSorted.map(c=>c[1]),borderRadius:7,borderSkipped:false,
+    backgroundColor:catSorted.map((c,i)=>`rgba(124,58,237,${.95-i*.055})`)}]},
+  options:{indexAxis:'y',maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>' '+fmtINR(c.raw)}}},
+    scales:{x:{grid:{color:'#F1F3F7'},border:{display:false},ticks:{callback:v=>fmtINR(v)}},y:{grid:{display:false}}}}});
+function bandCounts(){const b={High:0,Medium:0,Low:0};RAW.forEach(r=>b[r.band]++);return b}
+let bc=bandCounts();
+const riskChart=new Chart(document.getElementById('riskChart'),{type:'doughnut',
+  data:{labels:['High','Medium','Low'],datasets:[{data:[bc.High,bc.Medium,bc.Low],backgroundColor:['#EF4444','#F59E0B','#10B981'],borderColor:'#fff',borderWidth:4,hoverOffset:8}]},
+  options:{maintainAspectRatio:false,cutout:'66%',plugins:{legend:{position:'bottom',labels:{usePointStyle:true,pointStyleWidth:8,padding:16}},tooltip:{callbacks:{label:c=>' '+c.raw+' batches'}}}}});
+
+/* top lists */
+function listRow(r,rightHtml){return `<div class="alert-row" style="margin-bottom:8px"><div class="alert-ico a-blue"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8l-9-5-9 5 9 5 9-5z"/></svg></div><div style="flex:1;min-width:0"><b style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block">${shortName(r)}</b><p>${r.code} · ${CATNAMES[r.cat]||r.cat} · ${fmtN(r.close)} on hand</p></div><div style="text-align:right;white-space:nowrap">${rightHtml}</div></div>`}
+document.getElementById('topSellers').innerHTML=RAW.slice().sort((a,b)=>b.sold-a.sold).slice(0,6)
+  .map(r=>listRow(r,`<b style="font-size:15px">${fmtN(r.sold)}</b><p style="font-size:11.5px;color:var(--mut)">units sold</p>`)).join('');
+document.getElementById('topRisk').innerHTML=RAW.slice().sort((a,b)=>b.score-a.score).slice(0,6)
+  .map(r=>listRow(r,`<b style="font-size:15px;color:var(--red)">${r.score}</b><p style="font-size:11.5px;color:var(--mut)">${r.dte}d to expiry</p>`)).join('');
+
+/* AI forecast view */
+const fcSel=document.getElementById('fcCat');
+fcSel.innerHTML='<option value="">All categories</option>'+[...new Set(RAW.map(r=>r.cat))].sort().map(c=>`<option value="${c}">${c} — ${CATNAMES[c]||c}</option>`).join('');
+let fcChart;
+function buildFc(){
+  const rows=fcSel.value?RAW.filter(r=>r.cat===fcSel.value):RAW;
+  const daily=rows.reduce((a,r)=>a+r.sold,0)/30;
+  const hist=[],proj=[],lbls=[];
+  for(let i=-13;i<=14;i++){
+    lbls.push(i<=0?(i===0?'Today':i+'d'):'+'+i+'d');
+    const noise=.82+Math.sin(i*1.1)*.13+Math.random()*.12;
+    if(i<=0){hist.push(Math.round(daily*noise));proj.push(i===0?Math.round(daily*noise):null)}
+    else{hist.push(null);proj.push(Math.round(daily*(1+i*.012)*(0.9+Math.sin(i*.9)*.1)))}
+  }
+  if(fcChart)fcChart.destroy();
+  fcChart=new Chart(document.getElementById('fcChart'),{type:'line',
+    data:{labels:lbls,datasets:[
+      {label:'Actual',data:hist,borderColor:'#6366F1',backgroundColor:'rgba(99,102,241,.07)',fill:true,tension:.4,pointRadius:2.5,borderWidth:2.5},
+      {label:'AI Forecast',data:proj,borderColor:'#A855F7',borderDash:[6,5],tension:.4,pointRadius:2.5,borderWidth:2.5}]},
+    options:{maintainAspectRatio:false,plugins:{legend:{labels:{usePointStyle:true,pointStyleWidth:8}}},
+      scales:{x:{grid:{display:false},ticks:{maxTicksLimit:10}},y:{grid:{color:'#F1F3F7'},border:{display:false},ticks:{callback:v=>fmtN(v)+' u/day'}}}}});
+}
+fcSel.onchange=buildFc; buildFc();
+
+/* ============ smart alerts (dashboard) ============ */
+const AGO=t=>t<60?t+' min ago':Math.round(t/60)+'h ago';
+function smartAlerts(){
+  const items=[];
+  RAW.filter(r=>/stockout/i.test(r.notes)).sort((a,b)=>a.close-b.close).slice(0,1)
+    .forEach(r=>items.push(['a-red','triangle','Low Stock Alert',`${shortName(r)} running low — ${fmtN(r.close)} units left in WH-A`,5]));
+  const ne=RAW.filter(r=>r.dte<=90);
+  if(ne.length)items.push(['a-amber','cal','Expiry Warning',`${fmtN(ne.reduce((a,r)=>a+r.close,0))} units across ${ne.length} batches expiring in ≤ 90 days`,12]);
+  RAW.filter(r=>/slow/i.test(r.notes)).sort((a,b)=>b.close*b.mrp-a.close*a.mrp).slice(0,1)
+    .forEach(r=>items.push(['a-blue','down','Demand Decrease',`${CATNAMES[r.cat]||r.cat} category demand dipping — ${shortName(r)} flagged slow moving`,26]));
+  RAW.filter(r=>/fast/i.test(r.notes)).slice(0,1)
+    .forEach(r=>items.push(['a-green','up','Fast Mover',`${shortName(r)} selling above forecast — consider reorder`,41]));
+  const ICO={triangle:'<path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/>',
+    cal:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+    down:'<path d="M22 17l-7.5-7.5-4 4L2 6M16 17h6v-6"/>',up:'<path d="M22 7l-7.5 7.5-4-4L2 18M16 7h6v6"/>'};
+  const box=document.getElementById('smartAlerts');
+  if(!box)return;
+  box.innerHTML=items.map(([cl,ic,t,d,ago])=>
+    `<div class="alert-row"><div class="alert-ico ${cl}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${ICO[ic]}</svg></div>
+     <div><b>${t}</b><p>${d}</p><div class="ago">${AGO(ago)}</div></div></div>`).join('');
+}
+smartAlerts();
+
+/* full alerts page */
+function badge(r){
+  if(!r.notes)return '<span class="badge b-grey">—</span>';
+  if(/stockout/i.test(r.notes))return '<span class="badge b-red">Stockout Risk</span>';
+  if(/near expiry/i.test(r.notes))return '<span class="badge b-amber">Near Expiry</span>';
+  if(/low stock/i.test(r.notes))return '<span class="badge b-amber">Low Stock</span>';
+  if(/fast/i.test(r.notes))return '<span class="badge b-green">Fast Moving</span>';
+  if(/new batch/i.test(r.notes))return '<span class="badge b-blue">New Batch</span>';
+  if(/seasonal/i.test(r.notes))return '<span class="badge b-blue">Seasonal</span>';
+  return `<span class="badge b-grey">${r.notes}</span>`;
+}
+document.getElementById('allAlerts').innerHTML=RAW.filter(r=>r.notes)
+  .sort((a,b)=>b.score-a.score)
+  .map(r=>`<div class="alert-row"><div class="alert-ico ${/stockout/i.test(r.notes)?'a-red':/expiry|low/i.test(r.notes)?'a-amber':'a-blue'}">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg></div>
+    <div style="flex:1;min-width:0"><b>${shortName(r)}</b><p>${r.code} · batch ${r.batch} · ${fmtN(r.close)} units · expires ${r.exp} (${r.dte}d) · risk ${r.score}</p></div>
+    <div>${badge(r)}</div></div>`).join('');
+
+/* ============ live expiry alerts ============ */
+function expiryPanel(){
+  const ne=RAW.filter(r=>r.dte<=180).sort((a,b)=>a.dte-b.dte);
+  const crit=ne.filter(r=>r.dte<=90);
+  document.getElementById('xCrit').textContent=crit.length;
+  document.getElementById('xWarn').textContent=ne.length-crit.length;
+  document.getElementById('xUnits').textContent=fmtN(ne.reduce((a,r)=>a+r.close,0));
+  document.getElementById('expActive').textContent=ne.length+' Active';
+  document.getElementById('expList').innerHTML=ne.map(r=>{
+    const c=r.dte<=90;
+    return `<div class="exp-card ${c?'e-crit':'e-warn'}">
+      <button class="x" onclick="this.parentElement.remove()">✕</button>
+      <b>${shortName(r)}</b>
+      <div class="meta"><span>◈ ${fmtN(r.close)} units</span><span>WH-A</span><span>batch ${r.batch.slice(0,12)}</span></div>
+      <div class="foot"><span>🕐 ${r.dte} days remaining</span><span class="tagx">${c?'CRITICAL':'WARNING'}</span></div>
+    </div>`}).join('');
+}
+expiryPanel();
+
+/* ============ inventory table ============ */
+const COLS=[['code','SKU'],['desc','Item'],['cat','Cat'],['batch','Batch'],['mrp','MRP ₹',1],['exp','Expiry'],['dte','Days Left',1],['close','On Hand',1],['sold','Sold',1],['value','Value ₹',1],['score','Risk',1],['notes','Flag']];
+let sortKey='score',sortDir=-1;
+function thead(){
+  const tr=document.getElementById('thead');tr.innerHTML='';
+  COLS.forEach(([k,l,n])=>{const th=document.createElement('th');
+    th.innerHTML=l+(sortKey===k?`<span class="arr">${sortDir>0?'↑':'↓'}</span>`:'');
+    th.onclick=()=>{if(sortKey===k)sortDir*=-1;else{sortKey=k;sortDir=n?-1:1}thead();renderTable()};
+    tr.appendChild(th)});
+}
+function renderTable(){
+  const q=(document.getElementById('tSearch').value||document.getElementById('globalSearch').value).toLowerCase();
+  const fc=document.getElementById('tCat').value, fb=document.getElementById('tBand').value, ff=document.getElementById('tFlag').value;
+  let rows=RAW.filter(r=>(!q||(r.code+' '+r.desc+' '+r.batch).toLowerCase().includes(q))&&(!fc||r.cat===fc)&&(!fb||r.band===fb)&&(!ff||r.notes===ff));
+  rows.sort((a,b)=>{let va=sortKey==='value'?a.close*a.mrp:a[sortKey],vb=sortKey==='value'?b.close*b.mrp:b[sortKey];
+    return typeof va==='string'?va.localeCompare(vb)*sortDir:(va-vb)*sortDir});
+  document.getElementById('tbody').innerHTML=rows.map(r=>{
+    const rc=r.score>=60?'#EF4444':r.score>=35?'#F59E0B':'#10B981';
+    const dc=r.dte<=90?'var(--red)':r.dte<=180?'var(--amber)':'var(--mut)';
+    return `<tr data-key="${r.code}|${r.batch}">
+      <td class="sku">${r.code}</td><td class="itm" title="${r.desc}">${shortName(r)}</td>
+      <td class="muted">${r.cat}</td><td class="muted" style="font-size:12px">${r.batch.length>14?r.batch.slice(0,13)+'…':r.batch}</td>
+      <td>${r.mrp.toLocaleString('en-IN')}</td><td class="muted">${r.exp}</td>
+      <td style="color:${dc};font-weight:600">${r.dte}</td><td class="onhand" style="font-weight:600">${fmtN(r.close)}</td>
+      <td class="muted">${fmtN(r.sold)}</td><td>${fmtN(r.close*r.mrp)}</td>
+      <td><div class="risk-bar"><div class="risk-track"><div class="risk-fill" style="width:${r.score}%;background:${rc}"></div></div><span style="color:${rc};font-weight:700;font-size:12px">${r.score}</span></div></td>
+      <td>${badge(r)}</td></tr>`}).join('');
+  document.getElementById('tblFoot').textContent=`${rows.length} of ${RAW.length} batches · visible stock value ${fmtINR(rows.reduce((a,r)=>a+r.close*r.mrp,0))}`;
+}
+['tSearch','tCat','tBand','tFlag'].forEach(id=>document.getElementById(id).addEventListener('input',renderTable));
+document.getElementById('globalSearch').addEventListener('input',()=>{go('inventory');renderTable()});
+(function(){
+  const c=document.getElementById('tCat');
+  [...new Set(RAW.map(r=>r.cat))].sort().forEach(x=>c.insertAdjacentHTML('beforeend',`<option value="${x}">${x} — ${CATNAMES[x]||x}</option>`));
+  const f=document.getElementById('tFlag');
+  [...new Set(RAW.map(r=>r.notes).filter(Boolean))].sort().forEach(x=>f.insertAdjacentHTML('beforeend',`<option>${x}</option>`));
+})();
+thead();renderTable();
+
+/* ============ warehouse & reports ============ */
+(function(){
+  const byCat2={};RAW.forEach(r=>{byCat2[r.cat]=byCat2[r.cat]||{u:0,v:0,n:0};byCat2[r.cat].u+=r.close;byCat2[r.cat].v+=r.close*r.mrp;byCat2[r.cat].n++});
+  document.getElementById('whGrid').innerHTML=Object.entries(byCat2).sort((a,b)=>b[1].v-a[1].v).map(([c,d])=>
+    `<div class="card"><div class="card-h" style="margin-bottom:8px"><div><h3 style="font-size:15px">${CATNAMES[c]||c}</h3><div class="sub">${c} · ${d.n} batches</div></div>
+     <div class="tile t-violet" style="width:38px;height:38px;border-radius:10px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M21 8l-9-5-9 5 9 5 9-5z"/></svg></div></div>
+     <div style="display:flex;justify-content:space-between;font-size:13.5px;color:var(--mut)"><span>${fmtN(d.u)} units</span><b style="color:var(--ink)">${fmtINR(d.v)}</b></div></div>`).join('');
+  const sold=RAW.reduce((a,r)=>a+r.sold,0),open=RAW.reduce((a,r)=>a+r.open,0),dmg=RAW.reduce((a,r)=>a+r.dmg,0),ret=RAW.reduce((a,r)=>a+r.ret,0);
+  const rep=[['Period Sales',fmtN(sold)+' units','Across all categories'],['Sell-Through',(sold/open*100).toFixed(1)+'%','Sold ÷ opening stock'],
+    ['Damage Rate',(dmg/open*100).toFixed(2)+'%',fmtN(dmg)+' units damaged'],['Return Rate',(ret/open*100).toFixed(2)+'%',fmtN(ret)+' units returned'],
+    ['Avg Risk Score',Math.round(RAW.reduce((a,r)=>a+r.score,0)/RAW.length),'Xypera composite model'],['Expiry Exposure',fmtINR(RAW.filter(r=>r.dte<=180).reduce((a,r)=>a+r.close*r.mrp,0)),'Value expiring ≤ 180 days']];
+  document.getElementById('repGrid').innerHTML=rep.map(([t,v,s])=>
+    `<div class="card"><div class="sub" style="margin-bottom:6px">${t}</div><div style="font-size:26px;font-weight:800">${v}</div><div class="sub" style="margin-top:6px">${s}</div></div>`).join('');
+})();
+
+/* ============ live RFID simulation ============ */
+const PROD_ICO='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8"/></svg>';
+function scanRow(dir,r,n,when){
+  return `<div class="scan-row"><div class="scan-ico ${dir==='OUT'?'s-out':'s-in'}">${PROD_ICO}</div>
+    <div style="min-width:0"><div class="nm">${shortName(r)}${n>1?' ×'+n:''}</div><div class="meta">RFID-${r.code} · WH-A · ${dir==='OUT'?'dispatch':'restock'}</div></div>
+    <div class="ago"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>${when}</div></div>`;
+}
+function addScan(dir,r,n){
+  ['scanList','scanListBig'].forEach(id=>{
+    const box=document.getElementById(id);
+    box.insertAdjacentHTML('afterbegin',scanRow(dir,r,n,'just now'));
+    const cap=id==='scanList'?6:24;
+    while(box.children.length>cap)box.lastChild.remove();
+  });
+}
+let simTimer=null, LIVE=false;
+function intervalMs(){const s=document.getElementById('simSpeed').value;return s==='fast'?1100:s==='slow'?5200:2600}
+
+/* apply one scan event (from simulation OR live gateway) to the UI */
+/* ============ manage stock (add / edit / delete) ============ */
+let mgEditing=null;   // {code,batch} when editing, null when adding
+function isLive(){return location.protocol.startsWith('http')||apiBase()}
+function renderManage(){
+  document.getElementById('mgNotice').style.display=isLive()?'none':'block';
+  const q=(document.getElementById('mgSearch').value||'').toLowerCase();
+  const rows=RAW.filter(r=>!q||(r.code+' '+r.desc+' '+r.batch).toLowerCase().includes(q))
+    .sort((a,b)=>a.code.localeCompare(b.code));
+  document.getElementById('mgBody').innerHTML=rows.map(r=>`
+    <tr><td class="sku">${r.code}</td><td class="itm">${shortName(r)}</td><td class="muted">${r.cat}</td>
+    <td class="muted" style="font-size:12px">${r.batch.length>14?r.batch.slice(0,13)+'…':r.batch}</td>
+    <td>${(+r.mrp).toLocaleString('en-IN')}</td><td class="muted">${r.exp}</td>
+    <td style="font-weight:600">${fmtN(r.close)}</td><td>${badge(r)}</td>
+    <td style="text-align:right;white-space:nowrap">
+      <button class="mg-btn mg-edit" data-edit="${r.code}|${r.batch}">Edit</button>
+      <button class="mg-btn mg-del" data-del="${r.code}|${r.batch}">Delete</button></td></tr>`).join('')
+    ||'<tr><td colspan="9" style="text-align:center;color:var(--mut);padding:30px">No products. Click “+ Add Product” to create one.</td></tr>';
+  document.getElementById('mgFoot').textContent=`${rows.length} of ${RAW.length} products`;
+  document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openModal(b.dataset.edit));
+  document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>delItem(b.dataset.del));
+}
+document.getElementById('mgSearch').addEventListener('input',renderManage);
+
+(function(){const s=document.getElementById('fCat2');
+  s.innerHTML=Object.entries(CATNAMES).map(([k,v])=>`<option value="${k}">${k} — ${v}</option>`).join('');})();
+
+function openModal(key){
+  const m=document.getElementById('mgModal');
+  if(key){
+    const [code,batch]=key.split('|');
+    const r=RAW.find(x=>x.code===code&&x.batch===batch);
+    mgEditing={code,batch};
+    document.getElementById('mgModalTitle').textContent='Edit Product';
+    fCode.value=r.code; fBatch.value=r.batch; fDesc.value=r.desc; fCat2.value=r.cat;
+    fMrp.value=r.mrp; fMfg.value=r.mfg; fExp.value=r.exp; fOpen.value=r.open;
+    fSold.value=r.sold; fClose.value=r.close; fDisc.value=r.disc; fNotes.value=r.notes||'';
+    fCode.disabled=true; fBatch.disabled=true;
+  }else{
+    mgEditing=null;
+    document.getElementById('mgModalTitle').textContent='Add Product';
+    ['fCode','fBatch','fDesc','fMrp','fMfg','fExp','fOpen','fSold','fClose','fDisc'].forEach(id=>document.getElementById(id).value='');
+    fNotes.value=''; fCode.disabled=false; fBatch.disabled=false;
+  }
+  m.style.display='flex';
+}
+function closeModal(){document.getElementById('mgModal').style.display='none'}
+document.getElementById('mgAdd').onclick=()=>openModal(null);
+document.getElementById('mgClose').onclick=closeModal;
+document.getElementById('mgCancel').onclick=closeModal;
+
+async function saveItem(){
+  const payload={
+    code:fCode.value.trim(), batch:fBatch.value.trim(), desc:fDesc.value.trim(),
+    cat:fCat2.value, mrp:+fMrp.value||0, mfg:fMfg.value.trim(), exp:fExp.value.trim(),
+    open:+fOpen.value||0, sold:+fSold.value||0, close:+fClose.value||0,
+    disc:+fDisc.value||0, notes:fNotes.value
+  };
+  if(!payload.code||!payload.batch){toast('warn','Missing field','SKU and Batch are required');return}
+  if(payload.close===0&&payload.open>0)payload.close=payload.open-payload.sold;
+  if(isLive()){
+    const base=apiBase();
+    try{
+      let res;
+      if(mgEditing){
+        res=await fetch(`${base}/api/inventory/${encodeURIComponent(mgEditing.code)}/${encodeURIComponent(mgEditing.batch)}`,
+          {method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      }else{
+        res=await fetch(`${base}/api/inventory`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      }
+      const j=await res.json();
+      if(!j.ok){toast('crit','Save failed',j.error||'Server error');return}
+      await refetchInventory();
+      toast('ok',mgEditing?'Product updated':'Product added',`${payload.code} saved to database`);
+    }catch(e){toast('crit','Server error',e.message);return}
+  }else{
+    // demo mode — update RAW locally
+    if(mgEditing){
+      const r=RAW.find(x=>x.code===mgEditing.code&&x.batch===mgEditing.batch);
+      Object.assign(r,payload);
+    }else{
+      if(RAW.find(x=>x.code===payload.code&&x.batch===payload.batch)){toast('warn','Duplicate','That SKU + batch already exists');return}
+      RAW.push(payload);
+    }
+    reprocess();reband();refreshAll();
+    toast('ok',mgEditing?'Product updated':'Product added',`${payload.code} (demo mode — local only)`);
+  }
+  closeModal();
+}
+document.getElementById('mgSave').onclick=saveItem;
+
+async function delItem(key){
+  const [code,batch]=key.split('|');
+  if(!confirm(`Delete ${code} (batch ${batch})?\nThis cannot be undone.`))return;
+  if(isLive()){
+    const base=apiBase();
+    try{
+      const res=await fetch(`${base}/api/inventory/${encodeURIComponent(code)}/${encodeURIComponent(batch)}`,{method:'DELETE'});
+      const j=await res.json();
+      if(!j.ok){toast('crit','Delete failed',j.error||'Server error');return}
+      await refetchInventory();
+      toast('ok','Product deleted',`${code} removed from database`);
+    }catch(e){toast('crit','Server error',e.message)}
+  }else{
+    const i=RAW.findIndex(x=>x.code===code&&x.batch===batch);
+    if(i>=0)RAW.splice(i,1);
+    reprocess();reband();refreshAll();
+    toast('ok','Product deleted',`${code} removed (demo mode)`);
+  }
+}
+
+async function refetchInventory(){
+  const base=apiBase();
+  try{
+    const data=await fetch(base+'/api/inventory').then(r=>r.json());
+    if(Array.isArray(data)&&data.length){RAW=data;reprocess();reband();refreshAll()}
+  }catch(e){}
+}
+function refreshAll(){
+  renderManage();renderTable();kpis();expiryPanel();smartAlerts();movers();
+  if(document.getElementById('view-history').classList.contains('show'))loadHistory();
+}
+
+/* ============ stock history (from database) ============ */
+let histChart=null;
+function apiBase(){
+  if(location.protocol.startsWith('http'))return '';
+  const u=document.getElementById('srvUrl');return u?u.value.trim():'';
+}
+async function loadHistory(){
+  const notice=document.getElementById('histNotice');
+  const canFetch=location.protocol.startsWith('http')||apiBase();
+  if(!canFetch){notice.style.display='block';document.getElementById('histBody').innerHTML='';document.getElementById('histFoot').textContent='No server connection.';return}
+  notice.style.display='none';
+  const base=apiBase();
+  try{
+    const [txs,daily]=await Promise.all([
+      fetch(base+'/api/transactions?limit=300').then(r=>r.json()),
+      fetch(base+'/api/daily-sales?days=14').then(r=>r.json())
+    ]);
+    // transaction table
+    const body=document.getElementById('histBody');
+    body.innerHTML=txs.map(t=>{
+      const r=RAW.find(x=>x.code===t.sku&&x.batch===t.batch)||RAW.find(x=>x.code===t.sku);
+      const tm=new Date(t.ts).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+      const dirBadge=t.dir==='IN'?'<span class="badge b-green">IN ↑</span>':'<span class="badge b-red">OUT ↓</span>';
+      return `<tr><td class="muted" style="font-size:12px">${tm}</td><td>${dirBadge}</td><td style="font-weight:600">${t.qty}</td>
+        <td class="sku">${t.sku}</td><td class="itm">${r?shortName(r):t.sku}</td>
+        <td>${fmtN(t.on_hand)}</td><td class="muted" style="font-size:12px">${t.reader||'—'}</td></tr>`;
+    }).join('')||'<tr><td colspan="7" style="text-align:center;color:var(--mut);padding:30px">No transactions recorded yet. Scans will appear here.</td></tr>';
+    const totOut=txs.filter(t=>t.dir==='OUT').reduce((a,t)=>a+t.qty,0);
+    const totIn=txs.filter(t=>t.dir==='IN').reduce((a,t)=>a+t.qty,0);
+    document.getElementById('histFoot').textContent=`${txs.length} transactions · ${fmtN(totOut)} units out · ${fmtN(totIn)} units in`;
+    // daily chart
+    const labels=daily.map(d=>d.day.slice(5));
+    if(histChart)histChart.destroy();
+    histChart=new Chart(document.getElementById('histChart'),{type:'bar',
+      data:{labels:labels.length?labels:['No data yet'],datasets:[
+        {label:'Out',data:daily.map(d=>d.out),backgroundColor:'#EF4444',borderRadius:5,borderSkipped:false},
+        {label:'In',data:daily.map(d=>d.in),backgroundColor:'#10B981',borderRadius:5,borderSkipped:false}]},
+      options:{maintainAspectRatio:false,plugins:{legend:{display:false}},
+        scales:{x:{grid:{display:false}},y:{grid:{color:'#F1F3F7'},border:{display:false},ticks:{callback:v=>fmtN(v)}}}}});
+  }catch(e){
+    notice.style.display='block';
+    document.getElementById('histFoot').textContent='Could not reach server: '+e.message;
+  }
+}
+document.getElementById('histRefresh').onclick=loadHistory;
+
+/* ============ pop-up toast alerts ============ */
+const ICONS={
+  crit:'<path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/>',
+  warn:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  low:'<path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8"/>',
+  ok:'<path d="M20 6L9 17l-5-5"/>'
+};
+const toastSeen={};   // throttle: don't spam the same SKU
+function toast(kind,title,msg,key){
+  if(key){const t=Date.now();if(toastSeen[key]&&t-toastSeen[key]<30000)return;toastSeen[key]=t}
+  const wrap=document.getElementById('toastWrap');if(!wrap)return;
+  const el=document.createElement('div');
+  el.className='toast t-'+kind;
+  el.innerHTML=`<div class="toast-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[kind]}</svg></div>
+    <div style="flex:1;min-width:0"><b>${title}</b><p>${msg}</p></div>
+    <button class="tclose">✕</button><span class="tbar"></span>`;
+  const kill=()=>{el.classList.add('out');setTimeout(()=>el.remove(),350)};
+  el.querySelector('.tclose').onclick=kill;
+  wrap.prepend(el);
+  while(wrap.children.length>4)wrap.lastChild.remove();
+  setTimeout(kill,6000);
+}
+
+function applyScan(r,dir,n){
+  const wasClose=r.close;
+  if(dir==='OUT'){r.sold+=n;r.close=Math.max(0,r.close-n);outToday+=n}
+  else{r.open+=n;r.close+=n;inToday+=n}
+  addScan(dir,r,n);
+  scansToday++;scansThisMin++;
+  reband();kpis();
+  const row=document.querySelector(`tr[data-key="${r.code}|${r.batch}"]`);
+  if(row){row.classList.remove('flash');void row.offsetWidth;row.classList.add('flash');const oh=row.querySelector('.onhand');if(oh)oh.textContent=fmtN(r.close)}
+  /* ---- pop-up triggers ---- */
+  if(dir==='OUT'){
+    if(r.close===0) toast('crit','Stockout',`${shortName(r)} (${r.code}) is now out of stock in WH-A`,'so'+r.code);
+    else if(r.close<=15&&wasClose>15) toast('low','Low Stock Alert',`${shortName(r)} dropped to ${fmtN(r.close)} units — reorder soon`,'low'+r.code);
+    if(r.dte<=90) toast('crit','Expiry Critical',`${shortName(r)} expires in ${r.dte} days · ${fmtN(r.close)} units still on hand`,'exp'+r.code);
+    else if(r.dte<=180) toast('warn','Expiry Warning',`${shortName(r)} expires in ${r.dte} days — prioritise dispatch`,'exp'+r.code);
+  }else{
+    toast('ok','Stock Received',`${n}× ${shortName(r)} added · on hand ${fmtN(r.close)}`,'in'+r.code);
+  }
+}
+function simulate(){
+  if(LIVE)return;                                   // real gateway connected — simulation stands down
+  if(!document.getElementById('simToggle').checked){simTimer=setTimeout(simulate,1500);return}
+  const sellable=RAW.filter(r=>r.close>2);
+  const r=sellable[Math.floor(Math.random()*sellable.length)];
+  const out=Math.random()<0.74;
+  applyScan(r, out?'OUT':'IN', out?1+Math.floor(Math.random()*3):6+Math.floor(Math.random()*18));
+  simTimer=setTimeout(simulate,intervalMs()*(0.7+Math.random()*0.8));
+}
+
+/* ============ LIVE GATEWAY (Socket.IO) ============ */
+let socket=null;
+const connPill=document.getElementById('connPill'), srvStatus=document.getElementById('srvStatus');
+function setConn(state,msg){
+  LIVE = state==='live';
+  if(LIVE){
+    connPill.className='pill p-green';
+    connPill.innerHTML='<span class="pulse"></span>LIVE · GATEWAY';
+    if(simTimer){clearTimeout(simTimer);simTimer=null}
+  }else{
+    connPill.className='pill p-red';
+    connPill.innerHTML='<span class="pulse r" style="background:var(--amber)"></span>DEMO MODE';
+    if(!simTimer)simTimer=setTimeout(simulate,1200);
+  }
+  if(srvStatus)srvStatus.textContent=msg;
+}
+function connect(url){
+  if(typeof io==='undefined'){setConn('demo','Socket.IO client failed to load — check internet/CDN.');return}
+  if(socket){socket.disconnect();socket=null}
+  try{
+    socket = url ? io(url,{transports:['websocket','polling'],reconnectionAttempts:Infinity,timeout:4000})
+                 : io({transports:['websocket','polling'],reconnectionAttempts:Infinity,timeout:4000});
+  }catch(e){setConn('demo','Connection failed: '+e.message);return}
+  socket.on('connect',()=>setConn('live','Connected to '+(url||location.origin)+' — receiving real RFID scans.'));
+  socket.on('disconnect',()=>setConn('demo','Gateway disconnected — fell back to demo simulation. Retrying…'));
+  socket.on('connect_error',()=>{if(!LIVE)setConn('demo','Gateway not reachable — running demo simulation. Retrying in background…')});
+
+  /* scan event from ESP32 via gateway: {sku, batch?, dir:'IN'|'OUT', qty} */
+  socket.on('scan',ev=>{
+    if(!ev||!ev.sku)return;
+    let r=RAW.find(x=>x.code===String(ev.sku)&&(!ev.batch||x.batch===String(ev.batch)))
+         ||RAW.find(x=>x.code===String(ev.sku));
+    if(!r)return;
+    applyScan(r,(ev.dir||'OUT').toUpperCase()==='IN'?'IN':'OUT',Math.max(1,parseInt(ev.qty)||1));
+    if(document.getElementById('view-history').classList.contains('show'))loadHistory();
+  });
+
+  /* optional full-ledger snapshot from server: [{code,batch,close,sold,open},…] */
+  socket.on('snapshot',rows=>{
+    if(!Array.isArray(rows))return;
+    rows.forEach(s=>{
+      const r=RAW.find(x=>x.code===String(s.code)&&x.batch===String(s.batch));
+      if(r){if(s.close!=null)r.close=+s.close;if(s.sold!=null)r.sold=+s.sold;if(s.open!=null)r.open=+s.open}
+    });
+    reband();kpis();renderTable();expiryPanel();smartAlerts();
+  });
+  socket.on('inventory-changed',()=>refetchInventory());
+}
+document.getElementById('srvBtn').onclick=()=>{
+  const u=document.getElementById('srvUrl').value.trim();
+  srvStatus.textContent='Connecting…';
+  connect(u||undefined);
+};
+/* auto-connect when served by the gateway itself (http/https), stay demo for file:// */
+if(location.protocol.startsWith('http'))connect();
+
+/* ============ fast / slow movers ============ */
+function movers(){
+  const v=r=>r.open>0?r.sold/r.open:0;   // sell-through velocity
+  const fast=RAW.filter(r=>/fast/i.test(r.notes)||v(r)>=0.7)
+    .sort((a,b)=>v(b)-v(a)).slice(0,6);
+  const slow=RAW.filter(r=>(/slow/i.test(r.notes)||v(r)<=0.25)&&r.close>=20)
+    .sort((a,b)=>(b.close*b.mrp)-(a.close*a.mrp)).slice(0,6);
+  const row=(r,color)=>{
+    const pct=Math.round(v(r)*100);
+    return `<div style="display:flex;align-items:center;gap:13px;padding:11px 4px;border-bottom:1px solid #F1F3F7">
+      <div class="alert-ico" style="background:${color==='#10B981'?'var(--greenBg)':'var(--redBg)'};color:${color==='#10B981'?'var(--green)':'var(--red)'};flex:0 0 40px">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${color==='#10B981'?'<path d="M22 7l-7.5 7.5-4-4L2 18M16 7h6v6"/>':'<path d="M22 17l-7.5-7.5-4 4L2 6M16 17h6v-6"/>'}</svg></div>
+      <div style="flex:1;min-width:0">
+        <b style="font-size:13.5px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${shortName(r)}</b>
+        <div style="font-size:12px;color:var(--mut);margin-top:1px">${r.code} · ${CATNAMES[r.cat]||r.cat} · ${fmtN(r.close)} on hand · ${fmtN(r.sold)} sold</div>
+        <div style="display:flex;align-items:center;gap:9px;margin-top:6px">
+          <div style="flex:1;height:6px;border-radius:5px;background:#EEF0F4;overflow:hidden"><div style="width:${Math.min(100,pct)}%;height:100%;border-radius:5px;background:${color}"></div></div>
+          <span style="font-size:12px;font-weight:700;color:${color};min-width:38px;text-align:right">${pct}%</span>
+        </div>
+      </div></div>`;
+  };
+  document.getElementById('fastList').innerHTML=fast.map(r=>row(r,'#10B981')).join('')||'<p style="color:var(--mut);font-size:13px">No fast movers right now.</p>';
+  document.getElementById('slowList').innerHTML=slow.map(r=>row(r,'#EF4444')).join('')||'<p style="color:var(--mut);font-size:13px">No slow movers right now.</p>';
+  document.getElementById('fastCount').textContent=fast.length+' SKUs';
+  document.getElementById('slowCount').textContent=slow.length+' SKUs';
+}
+movers();
+
+/* ============ manual stock entry ============ */
+(function(){
+  const dl=document.getElementById('skuList');
+  RAW.forEach(r=>dl.insertAdjacentHTML('beforeend',`<option value="${r.code} — ${shortName(r)}">`));
+  const status=document.getElementById('meStatus');
+  function resolve(){
+    const v=document.getElementById('meSku').value.trim();
+    if(!v)return null;
+    const code=v.split('—')[0].trim();
+    return RAW.find(r=>r.code===code)||RAW.find(r=>(r.code+' '+r.desc).toLowerCase().includes(v.toLowerCase()));
+  }
+  async function manual(dir){
+    const r=resolve();
+    const n=Math.max(1,parseInt(document.getElementById('meQty').value)||1);
+    if(!r){status.textContent='SKU not found — pick one from the list.';status.style.color='var(--red)';return}
+    if(dir==='OUT'&&r.close<n){status.textContent=`Only ${fmtN(r.close)} units of ${r.code} on hand — cannot dispatch ${n}.`;status.style.color='var(--red)';return}
+    status.style.color='var(--mut)';
+    if(LIVE&&socket&&socket.connected){
+      // send through the gateway so the ledger and every open dashboard stay in sync
+      const base=document.getElementById('srvUrl').value.trim()||'';
+      try{
+        const res=await fetch((base||'')+'/api/scan',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({sku:r.code,batch:r.batch,dir,qty:n,reader:'manual-entry'})});
+        const j=await res.json();
+        status.textContent=j.ok?`Recorded ${dir} ${n}× ${r.code} via gateway — on hand now ${fmtN(j.onHand)}.`:('Gateway error: '+(j.error||res.status));
+      }catch(e){status.textContent='Gateway unreachable: '+e.message;status.style.color='var(--red)'}
+      // UI updates arrive via the broadcast 'scan' event
+    }else{
+      applyScan(r,dir,n);
+      status.textContent=`Recorded ${dir} ${n}× ${r.code} (local demo mode) — on hand now ${fmtN(r.close)}.`;
+    }
+  }
+  document.getElementById('meOut').onclick=()=>manual('OUT');
+  document.getElementById('meIn').onclick=()=>manual('IN');
+})();
+
+/* boot */
+kpis();
+addScan('OUT',RAW[16],2);addScan('IN',RAW[40],12);addScan('OUT',RAW[60],1);
+/* announce current critical expiry items shortly after load */
+setTimeout(()=>{
+  const crit=RAW.filter(r=>r.dte<=90).sort((a,b)=>a.dte-b.dte).slice(0,2);
+  crit.forEach((r,i)=>setTimeout(()=>toast('crit','Expiry Critical',`${shortName(r)} expires in ${r.dte} days · ${fmtN(r.close)} units at risk`,'boot'+r.code),1500+i*1200));
+},2000);
+/* periodic expiry sweep — surfaces newly-critical batches */
+setInterval(()=>{
+  const c=RAW.filter(r=>r.dte<=90);
+  if(c.length){const r=c[Math.floor(Math.random()*c.length)];
+    toast('warn','Expiry Reminder',`${c.length} batches expiring ≤ 90 days · e.g. ${shortName(r)} (${r.dte}d)`,'sweep');}
+},60000);
+simTimer=setTimeout(simulate,1200);
+setInterval(()=>{ // age the "just now" labels
+  document.querySelectorAll('.scan-row .ago').forEach((el,i)=>{
+    const t=el.lastChild;if(t&&t.textContent==='just now'&&Math.random()<.4)t.textContent=(2+Math.floor(Math.random()*50))+'s ago';
+  });
+},6000);
+setInterval(()=>{expiryPanel();smartAlerts();movers()},45000);
+</script>
+<script src="/tag-register.js"></script>
+</body>
+</html>

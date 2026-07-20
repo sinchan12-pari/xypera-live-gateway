@@ -1,0 +1,15 @@
+{
+  "name": "xypera-live-gateway",
+  "version": "1.0.0",
+  "description": "Live RFID gateway for the Xypera Inventory dashboard (ESP32 + MFRC522 -> Socket.IO)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "demo-scan": "node -e \"fetch('http://localhost:3000/api/scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sku:'FA2116',dir:'OUT',qty:2,reader:'cli-test'})}).then(r=>r.json()).then(console.log)\"",
+    "reset": "node -e \"fetch('http://localhost:3000/api/reset',{method:'POST'}).then(r=>r.json()).then(j=>console.log('Ledger reset to original Excel data:',j))\""
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "socket.io": "^4.7.4"
+  }
+}
